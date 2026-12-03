@@ -1,8 +1,8 @@
 # Installs Model Viewer for the current user (no admin needed):
 #   1. copies the built ModelViewer.exe and ModelViewerThumbnail.dll to
 #      %LOCALAPPDATA%\Programs\ModelViewer
-#   2. adds the viewer to the "Open with" list for .fbx and .obj files
-#   3. registers the DLL as the Explorer thumbnail provider for .fbx and .obj
+#   2. adds the viewer to the "Open with" list for .fbx, .obj, .glb and .usdz files
+#   3. registers the DLL as the Explorer thumbnail provider for those types
 # Run again after every 'npm run build' to update the installed copy.
 #   .\install.ps1              install / update
 #   .\install.ps1 -Uninstall   remove the app, its "Open with" entry, the
@@ -25,7 +25,7 @@ $key    = 'HKCU:\Software\Classes\Applications\ModelViewer.exe'
 $clsid    = '{9C1F2E7A-5B3D-4E86-A0F4-6D2B8C1E7F35}'
 $clsidKey = "HKCU:\Software\Classes\CLSID\$clsid"
 $handler  = '{E357FCCD-A995-4576-B01F-234630154E96}'
-$extensions = '.fbx', '.obj'
+$extensions = '.fbx', '.obj', '.glb', '.usdz'
 
 if (Get-Process ModelViewer -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }) {
     Write-Error 'Model Viewer is running. Close all its windows and run this again.'
@@ -104,6 +104,6 @@ foreach ($ext in $extensions) {
 Update-Shell
 
 Write-Host "Installed $sourceDir to $target"
-Write-Host 'Right-click an .fbx or .obj file -> Open with -> Choose another app -> Model Viewer -> Always.'
+Write-Host 'Right-click a model file (.fbx, .obj, .glb, .usdz) -> Open with -> Choose another app -> Model Viewer -> Always.'
 Write-Host 'Explorer shows a thumbnail for every model once it has been opened in Model Viewer.'
 if (-not $freed) { Write-Host 'Explorer still uses the previous thumbnail DLL; it switches once it lets go of it, or after a restart.' }

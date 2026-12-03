@@ -1,6 +1,6 @@
 # Model Viewer
 
-A quick viewer for `.fbx` and `.obj` files on Windows — a small replacement for
+A quick viewer for `.fbx`, `.obj`, `.glb` and `.usdz` files on Windows — a small replacement for
 the discontinued 3D Viewer.
 
 - Tabs: every model opens in its own tab, including files opened from Explorer
@@ -29,6 +29,11 @@ the discontinued 3D Viewer.
 - Frame model (`F`)
 - Opens old FBX 6.x binaries (FBX 2006–2009, e.g. 3ds Max's "FBX 6.1" preset) by
   rewriting them as FBX 7 on the fly: meshes, materials and textures, no animation
+- glTF binaries (`.glb`) with embedded textures, including Draco and meshopt
+  compressed meshes; KTX2 textures are not supported
+- USDZ (`.usdz`), binary (USDC) and ASCII (USDA) alike: meshes, UsdPreviewSurface
+  materials and textures; the stage's `metersPerUnit` and `upAxis` are applied,
+  no animation or skinning
 - Rotate 90° around X / Y / Z (`X`, `Y`, `Z`, Shift reverses) to fix badly
   oriented exports; the fix is remembered per file name
 
@@ -37,7 +42,7 @@ the discontinued 3D Viewer.
 Clone the repo and start `dist\ModelViewer.exe`. On first start it offers to
 install itself for the current user: it copies the app and
 `ModelViewerThumbnail.dll` to `%LOCALAPPDATA%\Programs\ModelViewer`, adds
-Model Viewer to "Open with" for `.fbx` and `.obj` and registers the thumbnail
+Model Viewer to "Open with" for `.fbx`, `.obj`, `.glb` and `.usdz` and registers the thumbnail
 provider, all without admin rights. The same prompt comes back when the
 installed copy is older than the one you started, or when the registration is
 missing. No toolchain is needed; `dist\` holds the prebuilt binaries.
@@ -73,7 +78,7 @@ refreshes `dist\`; commit it so the next clone gets the new version.
 
 `install.ps1` copies `ModelViewer.exe` and `ModelViewerThumbnail.dll` to
 `%LOCALAPPDATA%\Programs\ModelViewer`, adds the viewer to the "Open with" list
-for `.fbx` and `.obj` and registers the DLL as their thumbnail provider (current
+for `.fbx`, `.obj`, `.glb` and `.usdz` and registers the DLL as their thumbnail provider (current
 user, no admin). `.\install.ps1 -Uninstall` removes it all again, thumbnails
 included. Explorer loads the DLL in-process and lets go of it when idle, so a
 newer copy takes over after a while; restarting Explorer makes it immediate.
@@ -92,13 +97,13 @@ npm run dev -- path	o\model.fbx
   browser, loading three.js from a CDN; drop a model onto the page.
 - `fbx6.js` — rewrites FBX 6.x binaries as FBX 7 ASCII text for three.js's
   `FBXLoader`, which only reads 7.x.
-- `scripts/build-web.mjs` — copies `viewer.html`, `fbx6.js` and the three.js modules they
-  import into `web/`, which is embedded into the exe.
+- `scripts/build-web.mjs` — copies `viewer.html`, `fbx6.js`, the three.js modules they
+  import and the Draco decoder into `web/`, which is embedded into the exe.
 - `src-tauri/src/main.rs` — serves disk files to the page, watches open files,
   handles "Open with", the clipboard, saving screenshots and the thumbnail cache
   (`%LOCALAPPDATA%\ModelViewer\thumbnails`, one PNG per file content hash).
 - `src-tauri/thumbnail/` — `ModelViewerThumbnail.dll`, the COM thumbnail provider
-  Explorer loads for `.fbx` and `.obj`; it only serves PNGs from that cache, so a
+  Explorer loads for the model types; it only serves PNGs from that cache, so a
   file shows a thumbnail once it has been opened in the viewer.
 
 Debug builds (`npm run dev`) can run next to an installed copy; release builds

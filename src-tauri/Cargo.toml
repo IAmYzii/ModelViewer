@@ -1,7 +1,7 @@
 [package]
 name = "model-viewer"
-version = "0.3.0"
-description = "Quick viewer for FBX and OBJ files"
+version = "0.4.0"
+description = "Quick viewer for FBX, OBJ, GLB and USDZ files"
 edition = "2021"
 
 [[bin]]

@@ -1,8 +1,8 @@
 {
   "name": "model-viewer",
   "productName": "Model Viewer",
-  "version": "0.3.0",
-  "description": "Quick viewer for FBX and OBJ files",
+  "version": "0.4.0",
+  "description": "Quick viewer for FBX, OBJ, GLB and USDZ files",
   "private": true,
   "scripts": {
     "web": "node scripts/build-web.mjs",
@@ -11,6 +11,6 @@
     "dist": "npm run build && node scripts/dist.mjs"
   },
   "devDependencies": {
-    "three": "0.170.0"
+    "three": "0.187.0"
   }
 }

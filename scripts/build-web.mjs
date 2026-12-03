@@ -48,4 +48,12 @@ while (queue.length) {
     queue.push(join(dirname(file), m[1]).replace(/\\/g, '/'));
   }
 }
-console.log(`web/: viewer.html + ${seen.size} three.js modules, version ${build}`);
+// DRACOLoader fetches its decoder at run time, next to its own module: the WASM
+// build and its wrapper (the plain-JS fallback is for hosts without WebAssembly).
+const draco = ['draco_wasm_wrapper.js', 'draco_decoder.wasm'];
+for (const name of draco) {
+  const rel = 'examples/jsm/libs/draco/' + name;
+  mkdirSync(dirname(join(out, 'three', rel)), { recursive: true });
+  cpSync(join(three, rel), join(out, 'three', rel));
+}
+console.log(`web/: viewer.html + ${seen.size} three.js modules + Draco decoder (${draco.join(', ')}), version ${build}`);

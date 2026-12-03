@@ -37,7 +37,7 @@ use windows::{
 // ---------------------------------------------------------------- disk files
 //
 // The page reads models, .mtl files and textures through the `fs` scheme
-// (http://fs.localhost/C:/dir/model.fbx on Windows).
+// (http://fs.localhost/C:/dir/model.fbx on Windows); models are .fbx, .obj, .glb or .usdz.
 
 /// Where textures usually live when they are not next to the model.
 const TEXTURE_DIRS: [&str; 13] = [
@@ -87,6 +87,8 @@ fn mime_for(path: &Path) -> &'static str {
         "gif" => "image/gif",
         "bmp" => "image/bmp",
         "webp" => "image/webp",
+        "glb" => "model/gltf-binary",
+        "usdz" => "model/vnd.usdz+zip",
         _ => "application/octet-stream",
     }
 }
@@ -114,7 +116,7 @@ fn disk_response(request: &http::Request<Vec<u8>>) -> http::Response<Vec<u8>> {
 // ---------------------------------------------------------------- launch
 fn is_model(arg: &str) -> bool {
     let lower = arg.to_ascii_lowercase();
-    lower.ends_with(".fbx") || lower.ends_with(".obj")
+    MODEL_EXTENSIONS.iter().any(|ext| lower.ends_with(ext))
 }
 
 fn models_from_args(args: &[String], cwd: &Path) -> Vec<String> {
@@ -363,15 +365,15 @@ fn save_thumbnail(request: Request<'_>) -> Result<(), String> {
 // What install.ps1 does, from inside the app, for the current user (no admin):
 // the page asks install_status() on start and, when the user agrees to the
 // prompt, install_for_user() copies the exe and the thumbnail provider DLL to
-// %LOCALAPPDATA%\Programs\ModelViewer, adds the app to "Open with" for .fbx
-// and .obj and registers the provider. install.ps1 stays for scripted installs
-// and for -Uninstall; the registry layout here must match it.
+// %LOCALAPPDATA%\Programs\ModelViewer, adds the app to "Open with" for every
+// model type (MODEL_EXTENSIONS) and registers the provider. install.ps1 stays
+// for scripted installs and for -Uninstall; the registry layout here must match it.
 
 const INSTALL_DIR: &str = "Programs\\ModelViewer";
 const PROVIDER_DLL: &str = "ModelViewerThumbnail.dll";
 const PROVIDER_CLSID_TEXT: &str = "{9C1F2E7A-5B3D-4E86-A0F4-6D2B8C1E7F35}";
 const THUMBNAIL_HANDLER: &str = "{E357FCCD-A995-4576-B01F-234630154E96}";
-const MODEL_EXTENSIONS: [&str; 2] = [".fbx", ".obj"];
+const MODEL_EXTENSIONS: [&str; 4] = [".fbx", ".obj", ".glb", ".usdz"];
 
 #[derive(serde::Serialize)]
 struct InstallStatus {

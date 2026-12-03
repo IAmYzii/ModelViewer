@@ -6,6 +6,28 @@ made from, `<commit>` the short hash, with a `+` when the tree had uncommitted
 changes. Bump the version in `package.json`, `src-tauri/tauri.conf.json` and
 both `Cargo.toml` files together.
 
+## 0.4.0 – 2026-12-03
+
+### Added
+- `.glb` files open: glTF binaries with embedded textures, Draco and meshopt
+  compressed meshes included (the Draco decoder ships in the exe). KTX2 textures
+  are not supported.
+- `.usdz` files open, binary (USDC) and ASCII (USDA): meshes, UsdPreviewSurface
+  materials and textures. The stage's `metersPerUnit` and `upAxis` are applied,
+  so Z-up files come in upright and the Info panel reports metres; a stage
+  without `metersPerUnit` counts as centimetres, USD's default.
+- "Open with" and Explorer thumbnails cover the new types. An existing install
+  shows the install prompt once more to register them.
+- Test models: `test/Box.glb`, `test/BoxTextured.glb`, `test/Box-draco.glb`
+  (Khronos glTF-Sample-Assets, CC0) and `test/cube.usdz`.
+
+### Changed
+- three.js 0.170 → 0.187. Its `FBXLoader` now turns Z-up files to Y-up on its
+  own, so a rotation saved for such a file (X/Y/Z keys) may need redoing;
+  PBR materials look slightly different.
+- The UV checker and textures assigned by hand follow the UV orientation of the
+  model's format (glTF stores textures top-down).
+
 ## 0.3.0 – 2026-11-25
 
 ### Added

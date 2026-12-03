@@ -140,8 +140,8 @@
 </style>
 <script type="importmap">
 { "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
 } }
 </script>
 </head>
@@ -232,14 +232,14 @@
   <div class="foot">Click: select · Alt+click: show only that part</div>
 </div>
 
-<div id="empty"><div><b>Drop an .fbx or .obj file here</b>or click Open. Every model opens in its own tab.</div></div>
+<div id="empty"><div><b>Drop a model here (.fbx, .obj, .glb, .usdz)</b>or click Open. Every model opens in its own tab.</div></div>
 <div id="stats"></div>
 <div id="help">Left drag: rotate · Right drag: pan · Wheel: zoom · Click: select part</div>
 <div id="drop"></div>
 <div id="toast"></div>
 <div id="busy">Loading…</div>
 <input id="file" type="file" multiple hidden
-       accept=".fbx,.obj,.mtl,.png,.jpg,.jpeg,.bmp,.gif,.webp,.tga">
+       accept=".fbx,.obj,.glb,.usdz,.mtl,.png,.jpg,.jpeg,.bmp,.gif,.webp,.tga">
 <input id="texfile" type="file" hidden accept=".png,.jpg,.jpeg,.bmp,.gif,.webp,.tga">
 
 <script type="module">
@@ -249,6 +249,10 @@ import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { MTLLoader } from 'three/addons/loaders/MTLLoader.js';
 import { TGALoader } from 'three/addons/loaders/TGALoader.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { USDLoader } from 'three/addons/loaders/USDLoader.js';
 import { upgradeLegacyFbx } from './fbx6.js';
 
 const $ = id => document.getElementById(id);
@@ -275,7 +279,7 @@ const host = tauri && {
   watchFiles: paths => tauri.core.invoke('watch_files', { paths }),
   async pickModels() {
     const picked = await tauri.core.invoke('plugin:dialog|open', {
-      options: { multiple: true, title: 'Open model', filters: [{ name: '3D models', extensions: ['fbx', 'obj'] }] },
+      options: { multiple: true, title: 'Open model', filters: [{ name: '3D models', extensions: ['fbx', 'obj', 'glb', 'usdz'] }] },
     });
     return picked ? [picked].flat().map(p => (typeof p === 'string' ? p : p.path)) : [];
   },
@@ -365,11 +369,18 @@ function saveSettings() {
   try { localStorage.setItem('settings', JSON.stringify(settings)); } catch {}
 }
 
-// File units. FBX files are almost always in centimetres, OBJ in metres.
+// File units. FBX files are almost always in centimetres, OBJ and glTF in
+// metres. USD defaults to centimetres; a file that states metersPerUnit has been
+// scaled to metres by the loader (see loadModel).
 const UNITS = { m: [1, 'm'], cm: [0.01, 'cm'], mm: [0.001, 'mm'], in: [0.0254, 'in'] };
 if (settings.units !== 'auto' && !UNITS[settings.units]) settings.units = 'auto';
-const unitKey = () =>
-  settings.units === 'auto' ? (/\.fbx$/i.test(current?.name ?? '') ? 'cm' : 'm') : settings.units;
+function fileUnit(source) {
+  const name = source?.name ?? '';
+  if (/\.fbx$/i.test(name)) return 'cm';
+  if (/\.usdz$/i.test(name)) return source.usdMetres ? 'm' : 'cm';
+  return 'm';
+}
+const unitKey = () => (settings.units === 'auto' ? fileUnit(current) : settings.units);
 
 function resize() {
   const w = innerWidth, h = innerHeight;
@@ -403,7 +414,11 @@ function eachMaterial(obj, fn) {
 }
 
 const TEX_SLOTS = ['map', 'normalMap', 'bumpMap', 'specularMap', 'emissiveMap', 'alphaMap',
-  'aoMap', 'displacementMap', 'roughnessMap', 'metalnessMap'];
+  'aoMap', 'displacementMap', 'roughnessMap', 'metalnessMap', 'lightMap',
+  // what glTF and USD physical materials may add
+  'clearcoatMap', 'clearcoatNormalMap', 'clearcoatRoughnessMap', 'sheenColorMap', 'sheenRoughnessMap',
+  'transmissionMap', 'thicknessMap', 'specularIntensityMap', 'specularColorMap',
+  'iridescenceMap', 'iridescenceThicknessMap', 'anisotropyMap'];
 
 // Textures that failed to load would render black; drop them so the model stays visible.
 function dropBrokenTextures(materials) {
@@ -417,7 +432,7 @@ function dropBrokenTextures(materials) {
 function disposeModel(obj, list = parts) {
   obj.traverse(o => o.geometry?.dispose());
   const disposeMaterial = m => {
-    for (const k of TEX_SLOTS) if (m[k] !== checker) m[k]?.dispose();
+    for (const k of TEX_SLOTS) if (!checkers.includes(m[k])) m[k]?.dispose();
     m.dispose();
   };
   eachMaterial(obj, disposeMaterial);             // whatever is on the meshes now
@@ -679,8 +694,11 @@ function applyExplode(f) {
 }
 
 // ---------- shading ----------
-let checker = null;
-function checkerTexture() {
+// One checker per texture orientation: glTF textures are stored top-down
+// (flipY off) and their UVs expect that; every other format flips.
+const checkers = [];
+function checkerTexture(flipY = true) {
+  let checker = checkers.find(t => t.flipY === flipY);
   if (checker) return checker;
   const N = 8, S = 128, c = document.createElement('canvas');
   c.width = c.height = N * S;
@@ -699,9 +717,11 @@ function checkerTexture() {
     }
   }
   checker = new THREE.CanvasTexture(c);
+  checker.flipY = flipY;
   checker.colorSpace = THREE.SRGBColorSpace;
   checker.wrapS = checker.wrapT = THREE.RepeatWrapping;
   checker.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  checkers.push(checker);
   return checker;
 }
 
@@ -746,7 +766,7 @@ function applyShade() {
     else if (mode === 'random') p.override = surface({ color: p.color, flatShading });
     else if (mode === 'checker') {
       // Parts without UVs have nothing to show; mark them plain red.
-      p.override = surface(g.attributes.uv ? { map: checkerTexture(), flatShading } : { color: 0xa03030, flatShading });
+      p.override = surface(g.attributes.uv ? { map: checkerTexture(textureFlipY()), flatShading } : { color: 0xa03030, flatShading });
     } else if (mode === 'vertex') p.override = vertexColorMaterial(!!g.attributes.color);
     else if (mode === 'faces') p.override = facesMaterial(flatShading);
     else if (mode === 'normals') p.override = new THREE.MeshNormalMaterial({ flatShading, ...SURFACE });
@@ -981,6 +1001,7 @@ function assignTexture(url, name, p, done = () => {}) {
   loader.load(url, tex => {
     done();
     tex.name = name;
+    tex.flipY = textureFlipY();
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -996,7 +1017,24 @@ function assignTexture(url, name, p, done = () => {}) {
 }
 
 // ---------- loading ----------
-const isModel = n => /\.(fbx|obj)$/i.test(n);
+const isModel = n => /\.(fbx|obj|glb|usdz)$/i.test(n);
+// Textures added in the viewer (checker, assigned images) must follow the
+// orientation the active model's UVs were made for; glTF is the odd one out.
+const textureFlipY = () => !/\.glb$/i.test(current?.name ?? '');
+// Whether the bytes contain the ASCII text (USDZ archives are stored uncompressed).
+function bytesContain(buffer, text) {
+  const b = new Uint8Array(buffer), t = new TextEncoder().encode(text), last = b.length - t.length;
+  outer: for (let i = 0; i <= last; i++) {
+    for (let j = 0; j < t.length; j++) if (b[i + j] !== t[j]) continue outer;
+    return true;
+  }
+  return false;
+}
+let draco = null;   // shared Draco decoder; its WASM is fetched on first use
+function gltfLoader(manager) {
+  draco ??= new DRACOLoader();
+  return new GLTFLoader(manager).setDRACOLoader(draco).setMeshoptDecoder(MeshoptDecoder);
+}
 const baseName = p => decodeURIComponent(p).split(/[\\/]/).pop().toLowerCase();
 const fileName = p => p.split(/[\\/]/).pop();
 const diskUrl = p => FS_BASE + encodePath(p);
@@ -1030,6 +1068,17 @@ async function loadModel(source, data, keepTab = null) {
   if (/\.fbx$/i.test(name)) {
     // FBX 6.x binaries (old 3ds Max exports) are rewritten as 7.x text first.
     loaded = new FBXLoader(manager).parse(upgradeLegacyFbx(data), basePath);
+  } else if (/\.glb$/i.test(name)) {
+    const gltf = await gltfLoader(manager).parseAsync(data, basePath).catch(e => {
+      throw /KTX2/i.test(e?.message) ? new Error('KTX2 (Basis) textures are not supported.') : e;
+    });
+    loaded = gltf.scene ?? gltf.scenes?.[0];
+    if (!loaded) throw new Error('No scene found in file.');
+  } else if (/\.usdz$/i.test(name)) {
+    // The loader scales a stage that states metersPerUnit to metres and turns
+    // Z-up stages to Y-up; without the statement USD means centimetres.
+    source.usdMetres = bytesContain(data, 'metersPerUnit');
+    loaded = new USDLoader(manager).parse(data, basePath);
   } else {
     const text = new TextDecoder().decode(data);
     const loader = new OBJLoader(manager);
@@ -1061,6 +1110,11 @@ async function loadModel(source, data, keepTab = null) {
       });
     }
   }
+
+  // Lights and cameras stored in the file (glTF, USD) would fight the viewer's own.
+  const extras = [];
+  loaded.traverse(o => { if (o.isLight || o.isCamera) extras.push(o); });
+  extras.forEach(o => o.removeFromParent());
 
   // Viewer-friendly material fixes.
   materials = [];
@@ -1257,7 +1311,7 @@ async function openFiles(fileList, dropPoint = null) {
   if (!main) {
     // An image on its own is a texture for the part it was dropped on.
     const image = list.find(f => isImage(f.name));
-    if (!image || !model) { toast('No .fbx or .obj file in the selection.'); return; }
+    if (!image || !model) { toast('No model file (.fbx, .obj, .glb, .usdz) in the selection.'); return; }
     const target = textureTarget(dropPoint);
     if (target) assignTextureFile(image, target);
     else toast('Drop the image onto the part it belongs to.');
@@ -1295,7 +1349,7 @@ async function openPaths(paths, dropPoint = null) {
     return;
   }
   const image = paths.find(isImage);
-  if (!image || !model) { if (paths.length) toast('No .fbx or .obj file in the selection.'); return; }
+  if (!image || !model) { if (paths.length) toast('No model file (.fbx, .obj, .glb, .usdz) in the selection.'); return; }
   const target = textureTarget(dropPoint);
   if (target) assignTexture(diskUrl(image), fileName(image), target);
   else toast('Drop the image onto the part it belongs to.');
@@ -1616,8 +1670,8 @@ window.viewer = {
 
 // ---------- first-run install ----------
 // Offers, on start, what install.ps1 does: copy the app and its thumbnail
-// provider to the per-user Programs folder, add it to "Open with" for .fbx and
-// .obj and register the provider so Explorer shows thumbnails. Appears when any
+// provider to the per-user Programs folder, add it to "Open with" for .fbx, .obj,
+// .glb and .usdz and register the provider so Explorer shows thumbnails. Appears when any
 // of that is missing or outdated; "Don't ask again" is remembered.
 async function offerInstall() {
   if (!host || settings.installPrompt === 'never' || query.has('screenshot')) return;
@@ -1628,7 +1682,7 @@ async function offerInstall() {
   $('fr-title').textContent = status.running_from_install ? 'Register Model Viewer in Explorer?'
     : update ? 'Update the installed Model Viewer?' : 'Install Model Viewer for this user?';
   $('fr-text').textContent = (status.running_from_install ? '' : `Copies the app to ${status.install_dir}, `)
-    + (status.running_from_install ? 'Adds' : 'adds') + ' it to "Open with" for .fbx and .obj files and registers its thumbnail'
+    + (status.running_from_install ? 'Adds' : 'adds') + ' it to "Open with" for .fbx, .obj, .glb and .usdz files and registers its thumbnail'
     + ' provider, so Explorer shows a thumbnail for every model you open here. Current user only, no admin rights.';
   $('fr-install').textContent = status.running_from_install ? 'Register' : update ? 'Update' : 'Install';
   $('fr-install').disabled = false;

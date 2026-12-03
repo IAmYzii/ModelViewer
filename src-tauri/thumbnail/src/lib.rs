@@ -1,4 +1,4 @@
-// Explorer thumbnails for .fbx and .obj files: an in-process COM server
+// Explorer thumbnails for model files (.fbx, .obj, .glb, .usdz): an in-process COM server
 // (IThumbnailProvider + IInitializeWithStream) that Explorer, and any file
 // manager built on the shell, loads to get a picture of a model.
 //
