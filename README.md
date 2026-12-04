@@ -17,6 +17,14 @@ the discontinued 3D Viewer.
   in the view or the list to select it
 - Info panel (`I`): size in real units, counts, which attributes exist, and
   details of the selected part
+- Materials panel (`T`): every material of the file with the parts that use it
+  and its textures; click one to select its parts, Alt+click to show only them
+- DDD material preset, per material or for all: an RMA texture (roughness,
+  metalness, ambient occlusion in R, G, B), a DDD texture (dirt, dust and damage
+  masks in R, G, B, each shown in a colour and strength of your choosing) and an
+  emissive texture. Textures named `<base texture>_RMA`, `_DDD`, `_E` next to
+  the model are picked up on their own (suffixes adjustable); others go in by
+  dropping an image onto the slot in the panel
 - Explode slider to pull parts apart
 - Assign a texture by hand: drop an image on a part and every part with that
   material gets it; drop it beside the model and the parts without a texture

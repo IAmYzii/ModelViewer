@@ -6,6 +6,24 @@ made from, `<commit>` the short hash, with a `+` when the tree had uncommitted
 changes. Bump the version in `package.json`, `src-tauri/tauri.conf.json` and
 both `Cargo.toml` files together.
 
+## 0.6.0 – 2026-12-04
+
+### Added
+- Materials panel (`T`): the file's materials, each with the parts that use it,
+  the textures it carries and the ones it is missing. Click a material to
+  select its parts, Alt+click to show only them.
+- DDD material preset, switched per material or for all at once: an RMA
+  texture (roughness, metalness and ambient occlusion in R, G, B), a DDD
+  texture (dirt, dust and damage masks in R, G, B, each drawn in its own
+  colour and strength, tinted, multiplied or masks only) and an emissive
+  texture with a strength slider. Textures named `<base texture>_RMA`,
+  `_DDD` and `_E` next to the model are found and switched on by
+  themselves; the suffixes can be changed, and any image dropped onto a slot
+  row (or anywhere, when its name ends with the suffix) goes into that slot.
+  The preset survives a reload of the file.
+- Test model `test/ddd/crate.obj` with `crate_D`, `crate_RMA`, `crate_DDD` and
+  `crate_E` textures for the preset.
+
 ## 0.5.0 – 2026-12-04
 
 ### Added

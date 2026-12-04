@@ -104,6 +104,40 @@
   .ihint { padding: 4px 10px; color: var(--muted); }
   .ibtns { display: flex; gap: 6px; padding: 6px 10px; }
 
+  #mats { right: 10px; width: 330px; }
+  body.mats #parts { right: 350px; }
+  .mat { padding: 5px 8px 6px; border-bottom: 1px solid var(--border); }
+  .mat .mhead { display: flex; gap: 6px; align-items: center; cursor: pointer; margin: 0 -8px; padding: 2px 8px; }
+  .mat .mhead:hover { background: rgba(255, 255, 255, .07); }
+  .mat.sel .mhead { background: rgba(76, 157, 255, .2); }
+  .mat .msw { width: 10px; height: 10px; border-radius: 2px; flex: none; border: 1px solid rgba(255, 255, 255, .2); }
+  .mat .mname { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .mat .mkind { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .mat .mparts { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 3px; }
+  .mat .chip { padding: 0 7px; border: 1px solid var(--border); border-radius: 9px; font-size: 12px; color: var(--muted); cursor: pointer; }
+  .mat .chip:hover, .mat .chip.sel { border-color: var(--accent); color: var(--text); }
+  .mat .chip.off { text-decoration: line-through; }
+  .mat .trow, .mat .slot { display: flex; gap: 6px; align-items: center; font-size: 12px; min-height: 20px; }
+  .mat .k { color: var(--muted); width: 62px; flex: none; }
+  .mat .v { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mat .trow.missing .v { color: #e08080; }
+  .mat .slot { border: 1px dashed transparent; border-radius: 4px; margin: 0 -4px; padding: 0 4px; }
+  .mat .slot.empty .v { color: var(--muted); font-style: italic; }
+  body.dragging .mat .slot { border-color: var(--accent); }
+  .mat .slot button { padding: 0 6px; font-size: 11px; height: 18px; line-height: 16px; }
+  #matfoot { padding: 6px 8px; border-top: 1px solid var(--border); font-size: 12px; }
+  #matfoot summary { cursor: pointer; color: var(--muted); }
+  #matfoot .drow { display: flex; gap: 6px; align-items: center; padding: 3px 0; }
+  #matfoot .drow > span { width: 62px; color: var(--muted); flex: none; }
+  #matfoot input[type=range] { flex: 1; min-width: 0; accent-color: var(--accent); }
+  #matfoot input[type=text] {
+    width: 62px; background: rgba(0, 0, 0, .25); color: var(--text); border: 1px solid var(--border);
+    border-radius: 4px; padding: 2px 5px; font: inherit; font-size: 12px;
+  }
+  #matfoot input[type=color] { width: 26px; height: 20px; padding: 1px; flex: none; }
+  #matfoot select { padding: 2px 4px; font-size: 12px; }
+  #matfoot .ihint { padding: 4px 0 0; }
+
   #firstrun {
     position: fixed; top: 52px; left: 50%; transform: translateX(-50%); z-index: 6; width: 470px; max-width: calc(100% - 24px);
     padding: 12px 16px; background: #1d2024; border: 1px solid #3a3f46; border-radius: 10px; font-size: 13px; line-height: 1.4;
@@ -195,6 +229,7 @@
   <button id="rotz" title="Rotate 90° around the blue Z axis (Shift: other way)">Rot Z</button>
   <span class="sep"></span>
   <button id="partsbtn" title="Parts list">Parts<kbd>P</kbd></button>
+  <button id="matsbtn" title="Materials: parts and textures of each, DDD preset">Materials<kbd>T</kbd></button>
   <button id="infobtn" title="Model information">Info<kbd>I</kbd></button>
   <button id="shot" title="Copy a screenshot to the clipboard (Ctrl+C). Shift+click or Ctrl+S saves a PNG.">Screenshot</button>
   <button id="thumb" title="Use the current view as this file's thumbnail in Explorer">Thumbnail</button>
@@ -238,6 +273,34 @@
   </div>
   <div id="partlist" class="body"></div>
   <div class="foot">Click: select · Alt+click: show only that part</div>
+</div>
+
+<div id="mats" class="panel" hidden>
+  <div class="head">
+    <b id="matcount">Materials</b>
+    <button id="dddall" title="Turn the DDD preset on for every material">DDD all</button><button id="dddnone" title="Turn the DDD preset off everywhere">Off</button>
+  </div>
+  <div id="matlist" class="body"></div>
+  <details id="matfoot">
+    <summary>DDD preset settings</summary>
+    <div class="drow"><span>Dirt</span><input type="color" data-dddc="0" title="Dirt colour (red channel)"><input type="range" data-ddds="0" min="0" max="200" step="5" title="Dirt strength"></div>
+    <div class="drow"><span>Dust</span><input type="color" data-dddc="1" title="Dust colour (green channel)"><input type="range" data-ddds="1" min="0" max="200" step="5" title="Dust strength"></div>
+    <div class="drow"><span>Damage</span><input type="color" data-dddc="2" title="Damage colour (blue channel)"><input type="range" data-ddds="2" min="0" max="200" step="5" title="Damage strength"></div>
+    <div class="drow"><span>Blend</span>
+      <select id="dddmode" title="How the channel colours go onto the base colour">
+        <option value="tint">Tint toward the colour</option>
+        <option value="multiply">Multiply by the colour</option>
+        <option value="masks">Masks only</option>
+      </select>
+    </div>
+    <div class="drow"><span>Emissive</span><input id="dddemit" type="range" min="0" max="400" step="10" title="Emissive strength"></div>
+    <div class="drow"><span>Suffixes</span>
+      <input id="suf0" type="text" title="RMA texture suffix" placeholder="_RMA">
+      <input id="suf1" type="text" title="DDD texture suffix" placeholder="_DDD">
+      <input id="suf2" type="text" title="Emissive texture suffix" placeholder="_E">
+    </div>
+    <div class="ihint">Textures named &lt;base texture&gt;&lt;suffix&gt; next to the model are picked up; RMA packs roughness, metalness and AO into R, G, B. Drop an image onto a slot, or anywhere when its name ends with the suffix.</div>
+  </details>
 </div>
 
 <div id="empty"><div><b>Drop a model here (.fbx, .obj, .glb, .usdz)</b>or click Open. Every model opens in its own tab.</div></div>
@@ -352,10 +415,16 @@ const modelBox = new THREE.Box3();   // world bounds of the assembled model
 // the desktop app uses for its command-line switches.
 const settings = {
   shade: 'textured', vcChannel: 'rgb', wire: false, wireColor: 'black', wireCustom: '#ff8800',
-  grid: true, cube: false, normals: false, parts: false, info: false,
+  grid: true, cube: false, normals: false, parts: false, info: false, materials: false,
   units: 'auto', defaultRot: null, autoReload: true, installPrompt: 'ask',
+  // the DDD material preset, see buildPreset()
+  ddd: { colors: ['#5a3b1e', '#d2c7a5', '#3a3a3a'], strength: [1, 1, 1], mode: 'tint', emissive: 1, suffixes: ['_RMA', '_DDD', '_E'] },
 };
+const DDD_DEFAULTS = JSON.parse(JSON.stringify(settings.ddd));
 try { Object.assign(settings, JSON.parse(localStorage.getItem('settings')) ?? {}); } catch {}
+settings.ddd = { ...DDD_DEFAULTS, ...(settings.ddd ?? {}) };
+for (const k of ['colors', 'strength', 'suffixes']) if (!Array.isArray(settings.ddd[k]) || settings.ddd[k].length !== 3) settings.ddd[k] = DDD_DEFAULTS[k];
+if (!['tint', 'multiply', 'masks'].includes(settings.ddd.mode)) settings.ddd.mode = 'tint';
 const query = new URLSearchParams(location.search);
 if (host) {
   // Command line of the app: model files, and switches such as --shade=checker.
@@ -368,7 +437,7 @@ if (host) {
 if (query.has('shade')) settings.shade = query.get('shade');
 if (query.has('vc')) settings.vcChannel = query.get('vc');
 if (query.has('wire')) { settings.wire = true; settings.wireColor = query.get('wire') || settings.wireColor; }
-for (const flag of ['parts', 'info', 'cube', 'normals']) if (query.has(flag)) settings[flag] = true;
+for (const flag of ['parts', 'info', 'materials', 'cube', 'normals']) if (query.has(flag)) settings[flag] = true;
 const SHADES = ['textured', 'simple', 'random', 'checker', 'vertex', 'faces', 'normals'];
 if (!SHADES.includes(settings.shade)) settings.shade = 'textured';
 if (!['black', 'white', 'invert', 'custom'].includes(settings.wireColor)) settings.wireColor = 'black';
@@ -470,7 +539,7 @@ const gizmoRings = {};   // axis -> invisible, fatter ring used for picking
 // Where the gizmo sits, in CSS pixels from the top-left; it moves left of the
 // Parts panel while that is open.
 function gizmoRect() {
-  const right = GIZMO.right + ($('parts').hidden ? 0 : 290);
+  const right = GIZMO.right + ($('parts').hidden ? 0 : 290) + ($('mats').hidden ? 0 : 340);
   return { x: innerWidth - right - GIZMO.size, y: innerHeight - GIZMO.bottom - GIZMO.size, size: GIZMO.size };
 }
 
@@ -555,10 +624,10 @@ function disposeModel(obj, list = parts) {
     for (const k of TEX_SLOTS) if (!checkers.includes(m[k])) m[k]?.dispose();
     m.dispose();
   };
-  eachMaterial(obj, disposeMaterial);             // whatever is on the meshes now
+  eachMaterial(obj, m => { if (!m.userData.preset) disposeMaterial(m); });   // whatever is on the meshes now
   for (const p of list) {
     asArray(p.original).forEach(disposeMaterial); // the file's own materials
-    p.override?.dispose();
+    asArray(p.override).forEach(m => { if (m && !m.userData.preset) m.dispose(); });
     p.customMap?.dispose();
   }
 }
@@ -939,11 +1008,12 @@ function vertexColorMaterial(hasColors) {
 function applyShade() {
   const mode = settings.shade;
   for (const p of parts) {
-    p.override?.dispose();
+    asArray(p.override).forEach(m => { if (m && !m.userData.preset) m.dispose(); });   // preset materials are shared
     p.override = null;
     const g = p.mesh.geometry, flatShading = !g.attributes.normal;
     if (mode === 'textured') {
       if (p.customMap) p.override = surface({ map: p.customMap, flatShading });
+      else p.override = presetMaterials(p);
     } else if (mode === 'simple') p.override = surface({ color: 0xb8bcc2, flatShading });
     else if (mode === 'random') p.override = surface({ color: p.color, flatShading });
     else if (mode === 'checker') {
@@ -1067,6 +1137,7 @@ function renderParts() {
   }
   const shown = parts.filter(p => p.mesh.visible).length;
   $('partcount').textContent = shown === parts.length ? `Parts (${parts.length})` : `Parts (${shown} of ${parts.length})`;
+  renderMaterials();
 }
 
 function setVisible(test) {
@@ -1172,6 +1243,9 @@ function showPanels() {
   $('partsbtn').classList.toggle('on', settings.parts);
   $('info').hidden = !settings.info;
   $('infobtn').classList.toggle('on', settings.info);
+  $('mats').hidden = !settings.materials;
+  $('matsbtn').classList.toggle('on', settings.materials);
+  document.body.classList.toggle('mats', settings.materials);
 }
 
 // ---------- textures assigned by hand ----------
@@ -1247,23 +1321,36 @@ async function refillMissing(source) {
 // other one goes where textureTargets() says. `blob` marks object URLs made
 // for this drop, which are kept while a reload may need them.
 async function dropImages(images, point) {
+  const release = img => { if (img.blob) URL.revokeObjectURL(img.url); };
+  // Onto a slot row of the Materials panel: that slot, whatever the name.
+  const slotRow = point && document.elementFromPoint(point.x, point.y)?.closest('.slot');
+  if (slotRow && current?.mats) {
+    const [first, ...rest] = images;
+    rest.forEach(release);
+    await setSlot(current.mats[+slotRow.dataset.mat], slotRow.dataset.slot, first.url, first.name).catch(e => toast(e.message));
+    release(first);
+    return;
+  }
   let other = null;
   const filled = [];
   for (const img of images) {
-    if (missingFor(img.name).length) {
+    const slot = slotFor(img.name);
+    if (slot) {
+      await setSlot(slot.rec, slot.slot, img.url, img.name).then(() => filled.push(img.name), e => toast(e.message));
+      release(img);
+    } else if (missingFor(img.name).length) {
       if (img.blob) active.blobUrls.push(img.url);
       current.dropped.push({ url: img.url, name: img.name });
       const n = await fillMissing(img.url, img.name).catch(e => { toast(e.message); return 0; });
       if (n) filled.push(img.name);
     } else if (!other) other = img;
-    else if (img.blob) URL.revokeObjectURL(img.url);
+    else release(img);
   }
-  if (filled.length) toast(`${filled.join(', ')}: missing texture${filled.length > 1 ? 's' : ''} filled in`, 'info');
+  if (filled.length) toast(`${filled.join(', ')}: put where the name says`, 'info');
   if (!other) return;
   const targets = textureTargets(point);
-  const release = other.blob ? () => URL.revokeObjectURL(other.url) : () => {};
-  if (targets.length) assignTexture(other.url, other.name, targets, release);
-  else { release(); toast(NO_TARGET); }
+  if (targets.length) assignTexture(other.url, other.name, targets, () => release(other));
+  else { release(other); toast(NO_TARGET); }
 }
 // What an image dropped at `point` should texture: dropped on a part, every
 // part with that part's material; dropped beside the model, every part that
@@ -1301,6 +1388,340 @@ function assignTexture(url, name, targets, done = () => {}) {
     if (targets.length > 1) toast(`${name} assigned to ${targets.length} parts`, 'info');
   }, e => toast(e.message)).finally(done);
 }
+
+// ---------- materials and the DDD preset ----------
+// One record per material of the file: which parts use it and the preset
+// textures assigned to it. The records live on the tab's source (`mats`).
+// The preset renders a material with an RMA texture (roughness, metalness and
+// ambient occlusion in R, G, B), a DDD texture (dirt, dust and damage masks in
+// R, G, B, each shown in a colour of its own) and an emissive texture.
+const PRESET_SLOTS = ['rma', 'ddd', 'emissive'];
+const SLOT_LABEL = { rma: 'RMA', ddd: 'DDD', emissive: 'Emissive' };
+const TEX_LABEL = {
+  map: 'Base', normalMap: 'Normal', bumpMap: 'Bump', specularMap: 'Specular', emissiveMap: 'Emissive',
+  alphaMap: 'Alpha', aoMap: 'AO', roughnessMap: 'Roughness', metalnessMap: 'Metalness',
+  displacementMap: 'Displace', lightMap: 'Light',
+};
+const DDD_MODES = ['tint', 'multiply', 'masks'];
+
+function collectMaterials(source) {
+  const recs = new Map();
+  for (const p of parts) {
+    for (const m of asArray(p.original)) {
+      let r = recs.get(m);
+      if (!r) {
+        r = { material: m, name: m.name || '(unnamed)', parts: [], built: null,
+          preset: { on: false, rma: null, ddd: null, emissive: null } };
+        recs.set(m, r);
+      }
+      if (!r.parts.includes(p)) r.parts.push(p);
+    }
+  }
+  source.mats = [...recs.values()];
+}
+const recOf = m => current?.mats?.find(r => r.material === m);
+const texName = t => fileName(textureSrc.get(t) ?? '') || t.name || 'embedded';
+
+// What a reload keeps of the presets, by material name; the built materials go.
+function presetMemo(source) {
+  const memo = new Map();
+  for (const r of source.mats ?? []) {
+    memo.set(r.name, r.preset);
+    r.built?.dispose();
+    r.built = null;
+  }
+  return memo;
+}
+function restorePresets(source, memo) {
+  if (!memo) return;
+  for (const r of source.mats) {
+    const old = memo.get(r.name);
+    if (old) { r.preset = old; memo.delete(r.name); }
+  }
+  for (const old of memo.values()) PRESET_SLOTS.forEach(k => old[k]?.dispose());
+}
+function disposePresets(source) {
+  for (const r of source?.mats ?? []) {
+    r.built?.dispose();
+    PRESET_SLOTS.forEach(k => r.preset[k]?.dispose());
+  }
+}
+
+// Shader side of the preset. The uniforms are shared by every preset material,
+// so a colour change reaches all of them at once.
+const dddUniforms = {
+  dddColors: { value: [new THREE.Color(), new THREE.Color(), new THREE.Color()] },
+  dddStrength: { value: new V3() },
+  dddMode: { value: 0 },
+};
+const DDD_PARS = `
+#ifdef USE_DDD
+uniform sampler2D dddMap;
+uniform vec3 dddColors[3];
+uniform vec3 dddStrength;
+uniform int dddMode;
+#endif
+`;
+const DDD_APPLY = `
+#ifdef USE_DDD
+{
+  vec3 dddMask = clamp(texture2D(dddMap, vUv).rgb * dddStrength, 0.0, 1.0);
+  if (dddMode == 2) diffuseColor.rgb = vec3(0.1);
+  for (int i = 0; i < 3; i++) {
+    vec3 target = dddMode == 1 ? diffuseColor.rgb * dddColors[i] : dddColors[i];
+    diffuseColor.rgb = mix(diffuseColor.rgb, target, dddMask[i]);
+  }
+}
+#endif
+`;
+// Settings -> uniforms and the emissive strength of the built materials.
+function syncDdd() {
+  const d = settings.ddd;
+  d.colors.forEach((c, i) => dddUniforms.dddColors.value[i].set(c));
+  dddUniforms.dddStrength.value.fromArray(d.strength);
+  dddUniforms.dddMode.value = Math.max(0, DDD_MODES.indexOf(d.mode));
+  for (const src of new Set([current, ...tabs.map(t => t.current)])) {
+    for (const r of src?.mats ?? []) if (r.built && r.preset.emissive) r.built.emissiveIntensity = d.emissive;
+  }
+}
+
+function buildPreset(rec) {
+  rec.built?.dispose();
+  const o = rec.material, s = rec.preset;
+  const m = new THREE.MeshStandardMaterial({
+    color: o.color ? o.color.clone() : new THREE.Color(0xffffff),
+    map: o.map ?? null, normalMap: o.normalMap ?? null, alphaMap: o.alphaMap ?? null,
+    transparent: !!o.transparent, opacity: o.opacity ?? 1, alphaTest: o.alphaTest ?? 0,
+    roughness: s.rma ? 1 : (o.roughness ?? 0.6), metalness: s.rma ? 1 : (o.metalness ?? 0),
+    flatShading: !!o.flatShading, ...SURFACE,
+  });
+  if (o.normalScale) m.normalScale.copy(o.normalScale);
+  if (s.rma) m.roughnessMap = m.metalnessMap = m.aoMap = s.rma;
+  if (s.emissive) {
+    m.emissiveMap = s.emissive;
+    m.emissive.set(0xffffff);
+    m.emissiveIntensity = settings.ddd.emissive;
+  } else if (o.emissiveMap) {
+    m.emissiveMap = o.emissiveMap;
+    m.emissive.copy(o.emissive);
+    m.emissiveIntensity = o.emissiveIntensity ?? 1;
+  }
+  m.defines = { USE_UV: '' };
+  if (s.ddd) m.defines.USE_DDD = '';
+  m.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, dddUniforms, { dddMap: { value: s.ddd } });
+    let f = shader.fragmentShader;
+    if (s.rma) {
+      // RMA packs roughness, metalness, AO into R, G, B; three.js reads G, B, R.
+      f = f.replace('#include <roughnessmap_fragment>', THREE.ShaderChunk.roughnessmap_fragment.replace('texelRoughness.g', 'texelRoughness.r'))
+        .replace('#include <metalnessmap_fragment>', THREE.ShaderChunk.metalnessmap_fragment.replace('texelMetalness.b', 'texelMetalness.g'))
+        .replace('#include <aomap_fragment>', THREE.ShaderChunk.aomap_fragment.replace('vAoMapUv ).r', 'vAoMapUv ).b'));
+    }
+    shader.fragmentShader = f.replace('void main() {', DDD_PARS + 'void main() {')
+      .replace('#include <map_fragment>', '#include <map_fragment>' + DDD_APPLY);
+  };
+  m.customProgramCacheKey = () => `ddd-${s.rma ? 1 : 0}${s.ddd ? 1 : 0}`;
+  m.userData.preset = true;
+  rec.built = m;
+  return m;
+}
+
+// The preset materials for a part, or null when none of its materials has it on.
+function presetMaterials(p) {
+  const mats = asArray(p.original).map(m => {
+    const r = recOf(m);
+    return r?.preset.on ? (r.built ?? buildPreset(r)) : m;
+  });
+  if (!mats.some(m => m.userData.preset)) return null;
+  return Array.isArray(p.original) ? mats : mats[0];
+}
+
+function rebuildPreset(rec, source = current) {
+  rec.built?.dispose();
+  rec.built = null;
+  if (source !== current) return;
+  applyShade();
+  renderMaterials();
+}
+function setPreset(rec, on) {
+  rec.preset.on = on;
+  if (on) settings.shade = 'textured';
+  applyShade();
+  renderMaterials();
+}
+function setAllPresets(on) {
+  for (const r of current?.mats ?? []) r.preset.on = on;
+  if (on) settings.shade = 'textured';
+  applyShade();
+  renderMaterials();
+}
+
+// Put an image into a preset slot; the preset goes on with it.
+async function setSlot(rec, slot, url, name, source = current) {
+  const tex = await loadImageTexture(url, name, textureFlipY(source.name));
+  if (slot !== 'emissive') tex.colorSpace = THREE.NoColorSpace;   // masks and factors, not colours
+  rec.preset[slot]?.dispose();
+  rec.preset[slot] = tex;
+  rec.preset.on = true;
+  if (source === current) settings.shade = 'textured';
+  rebuildPreset(rec, source);
+}
+function clearSlot(rec, slot) {
+  rec.preset[slot]?.dispose();
+  rec.preset[slot] = null;
+  rebuildPreset(rec);
+}
+
+// Names the preset textures of a material may be built on: its base texture
+// without a diffuse suffix, that name as is, and the material's own name.
+const BASE_SUFFIX = /[_-](d|diff|diffuse|albedo|basecolor|base_color|col|color|c)$/i;
+const PROBE_EXTS = ['png', 'jpg', 'tga'];
+function presetStems(rec) {
+  const stems = [];
+  const map = rec.material.map;
+  const src = map && (textureSrc.get(map) ?? map.name);
+  if (src) {
+    const s = fileName(src).replace(/\.[^.]*$/, '');
+    stems.push(s.replace(BASE_SUFFIX, ''), s);
+  }
+  if (rec.material.name) stems.push(rec.material.name);
+  return [...new Set(stems.filter(Boolean))];
+}
+// A URL to try for a file next to the model, or null when there is nowhere to look.
+function siblingUrl(source, name) {
+  return source.files.get(name.toLowerCase()) ?? (source.basePath ? source.basePath + encodeURIComponent(name) : null);
+}
+// Look next to the model for <stem><suffix>.<ext> for every empty slot.
+async function detectPresetTextures(source) {
+  if (!source.files.size && !source.basePath) return;
+  const jobs = [];
+  for (const rec of source.mats) {
+    for (const [i, slot] of PRESET_SLOTS.entries()) {
+      const suffix = settings.ddd.suffixes[i];
+      if (rec.preset[slot] || !suffix) continue;
+      jobs.push((async () => {
+        for (const stem of presetStems(rec)) {
+          for (const ext of PROBE_EXTS) {
+            const name = `${stem}${suffix}.${ext}`;
+            const url = siblingUrl(source, name);
+            if (url && await setSlot(rec, slot, url, name, source).then(() => true, () => false)) return;
+          }
+        }
+      })());
+    }
+  }
+  await Promise.all(jobs);
+}
+// The preset slot an image is named for (<stem><suffix>), or null.
+function slotFor(name) {
+  const stem = stemOf(name);
+  for (const rec of current?.mats ?? []) {
+    for (const [i, slot] of PRESET_SLOTS.entries()) {
+      const suffix = settings.ddd.suffixes[i]?.toLowerCase();
+      if (suffix && presetStems(rec).some(s => (s + suffix).toLowerCase() === stem)) return { rec, slot };
+    }
+  }
+  return null;
+}
+
+// ---------- materials panel ----------
+let slotTarget = null;   // { rec, slot } while the Assign… file picker is open
+function renderMaterials() {
+  const list = $('matlist');
+  list.textContent = '';
+  const mats = current?.mats ?? [];
+  $('matcount').textContent = `Materials (${mats.length})`;
+  const make = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  };
+  mats.forEach((rec, i) => {
+    const m = rec.material, s = rec.preset;
+    const box = make('div', 'mat' + (selected && rec.parts.includes(selected) ? ' sel' : ''));
+    const head = make('div', 'mhead');
+    const on = document.createElement('input');
+    on.type = 'checkbox';
+    on.checked = s.on;
+    on.title = 'DDD preset';
+    on.onchange = () => setPreset(rec, on.checked);
+    const sw = make('span', 'msw');
+    sw.style.background = m.color ? m.color.getStyle() : 'transparent';
+    const name = make('span', 'mname', rec.name);
+    name.title = rec.name;
+    const kind = make('span', 'mkind', `${m.type.replace('Mesh', '').replace('Material', '')} · ${rec.parts.length} part${rec.parts.length === 1 ? '' : 's'}`);
+    head.append(on, sw, name, kind);
+    head.title = 'Click: select its parts · Alt+click: show only its parts';
+    head.onclick = e => {
+      if (e.target === on) return;
+      if (e.altKey) setVisible(p => rec.parts.includes(p));
+      else select(rec.parts.includes(selected) ? null : rec.parts[0]);
+    };
+    box.append(head);
+    const chips = make('div', 'mparts');
+    for (const p of rec.parts) {
+      const chip = make('span', 'chip' + (p === selected ? ' sel' : '') + (p.mesh.visible ? '' : ' off'), p.name);
+      chip.title = p.name;
+      chip.onclick = () => select(p === selected ? null : p);
+      chips.append(chip);
+    }
+    box.append(chips);
+    const row = (cls, k, v) => {
+      const r = make('div', cls);
+      r.append(make('span', 'k', k), make('span', 'v', v));
+      box.append(r);
+      return r;
+    };
+    for (const k of TEX_SLOTS) if (m[k]) row('trow', TEX_LABEL[k] ?? k.replace('Map', ''), texName(m[k]));
+    for (const e of (current.missing ?? []).filter(e => e.material === m)) row('trow missing', 'Missing', e.file);
+    for (const slot of PRESET_SLOTS) {
+      const tex = s[slot];
+      const r = row('slot' + (tex ? '' : ' empty'), SLOT_LABEL[slot], tex ? tex.name : 'drop an image here');
+      r.dataset.mat = i;
+      r.dataset.slot = slot;
+      const assign = make('button', '', tex ? 'Change…' : 'Assign…');
+      assign.onclick = () => { slotTarget = { rec, slot }; $('texfile').click(); };
+      r.append(assign);
+      if (tex) {
+        const clear = make('button', '', '×');
+        clear.title = 'Remove';
+        clear.onclick = () => clearSlot(rec, slot);
+        r.append(clear);
+      }
+    }
+    list.append(box);
+  });
+}
+
+// The preset settings in the panel foot.
+function syncDddUi() {
+  const d = settings.ddd;
+  document.querySelectorAll('[data-dddc]').forEach(e => { e.value = d.colors[+e.dataset.dddc]; });
+  document.querySelectorAll('[data-ddds]').forEach(e => { e.value = Math.round(d.strength[+e.dataset.ddds] * 100); });
+  $('dddmode').value = d.mode;
+  $('dddemit').value = Math.round(d.emissive * 100);
+  d.suffixes.forEach((s, i) => { $('suf' + i).value = s; });
+}
+document.querySelectorAll('[data-dddc]').forEach(e => {
+  e.oninput = () => { settings.ddd.colors[+e.dataset.dddc] = e.value; syncDdd(); saveSettings(); };
+});
+document.querySelectorAll('[data-ddds]').forEach(e => {
+  e.oninput = () => { settings.ddd.strength[+e.dataset.ddds] = e.value / 100; syncDdd(); saveSettings(); };
+});
+$('dddmode').onchange = e => { settings.ddd.mode = e.target.value; syncDdd(); saveSettings(); e.target.blur(); };
+$('dddemit').oninput = e => { settings.ddd.emissive = e.target.value / 100; syncDdd(); saveSettings(); };
+for (let i = 0; i < 3; i++) {
+  $('suf' + i).onchange = e => {
+    settings.ddd.suffixes[i] = e.target.value.trim();
+    saveSettings();
+    if (current) detectPresetTextures(current).then(renderMaterials);
+  };
+}
+$('dddall').onclick = () => setAllPresets(true);
+$('dddnone').onclick = () => setAllPresets(false);
+syncDdd();
+syncDddUi();
 
 // ---------- loading ----------
 const isModel = n => /\.(fbx|obj|glb|usdz)$/i.test(n);
@@ -1422,7 +1843,7 @@ async function loadModel(source, data, keepTab = null) {
   if (!hasGeometry) throw new Error('No geometry found in file.');
 
   const carry = new Map();   // what a reload hands over to the same part
-  let oldRotation = null;
+  let oldRotation = null, presets = null;
   if (keep) {
     // The user moved to another tab while the file was being read: do it later.
     if (active !== keepTab) { keepTab.stale = true; renderTabs(); return false; }
@@ -1430,6 +1851,7 @@ async function loadModel(source, data, keepTab = null) {
       carry.set(p.key, { visible: p.mesh.visible, customMap: p.customMap });
       p.customMap = null;
     }
+    presets = presetMemo(source);
     oldRotation = model.quaternion.toArray();
     select(null);
     scene.remove(model);
@@ -1465,6 +1887,8 @@ async function loadModel(source, data, keepTab = null) {
     carry.delete(p.key);
   }
   for (const old of carry.values()) old.customMap?.dispose();
+  collectMaterials(source);
+  restorePresets(source, presets);
   computeExplode();
   if (!keep) { explode = 0; $('explode').value = 0; }
 
@@ -1478,6 +1902,7 @@ async function loadModel(source, data, keepTab = null) {
   $('empty').style.display = 'none';
   renderTabs();
   watchAll();
+  detectPresetTextures(source).then(() => { if (source === current) renderMaterials(); });
   // A file opened from disk for the first time gets its Explorer thumbnail,
   // once its textures are in and as long as its tab is still the one showing.
   if (!keep && host && active.path) {
@@ -1546,6 +1971,7 @@ function closeTab(tab) {
   const wasActive = tab === active;
   if (wasActive) { stash(); scene.remove(tab.model); }
   disposeModel(tab.model, tab.parts);
+  disposePresets(tab.current);
   tab.blobUrls.forEach(u => URL.revokeObjectURL(u));
   tabs.splice(i, 1);
   if (wasActive) {
@@ -1821,8 +2247,12 @@ const toggle = (key, apply) => () => { settings[key] = !settings[key]; apply(); 
 $('open').onclick = () => (host ? host.pickModels().then(paths => openPaths(paths)) : $('file').click());
 $('file').onchange = e => { openFiles(e.target.files); e.target.value = ''; };
 $('texfile').onchange = e => {
-  const f = e.target.files[0];
-  if (f && model) dropImages([{ url: URL.createObjectURL(f), name: f.name, blob: true }], null);
+  const f = e.target.files[0], target = slotTarget;
+  slotTarget = null;
+  if (!f || !model) return;
+  const url = URL.createObjectURL(f);
+  if (target) setSlot(target.rec, target.slot, url, f.name).catch(e => toast(e.message)).finally(() => URL.revokeObjectURL(url));
+  else dropImages([{ url, name: f.name, blob: true }], null);
   e.target.value = '';
 };
 $('frame').onclick = frame;
@@ -1841,6 +2271,7 @@ $('explode').oninput = e => { explode = (e.target.value / 100) * 1.5; applyExplo
 for (const axis of ['x', 'y', 'z']) $('rot' + axis).onclick = e => rotate(axis, e.shiftKey);
 $('partsbtn').onclick = toggle('parts', showPanels);
 $('infobtn').onclick = toggle('info', showPanels);
+$('matsbtn').onclick = toggle('materials', showPanels);
 $('pall').onclick = () => setVisible(() => true);
 $('pnone').onclick = () => setVisible(() => false);
 $('pinv').onclick = () => setVisible(p => !p.mesh.visible);
@@ -1938,6 +2369,7 @@ addEventListener('keydown', e => {
   else if (k === 'm') $('cube').click();
   else if (k === 'n') $('normals').click();
   else if (k === 'p') $('partsbtn').click();
+  else if (k === 't') $('matsbtn').click();
   else if (k === 'i') $('infobtn').click();
   else if (k === 'o') $('open').click();
   else if (k === 'x' || k === 'y' || k === 'z') rotate(k, e.shiftKey);
