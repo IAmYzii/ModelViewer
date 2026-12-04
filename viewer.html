@@ -129,6 +129,8 @@
   #matfoot summary { cursor: pointer; color: var(--muted); }
   #matfoot .drow { display: flex; gap: 6px; align-items: center; padding: 3px 0; }
   #matfoot .drow > span { width: 62px; color: var(--muted); flex: none; }
+  #matfoot .dchecks { display: flex; gap: 10px; flex-wrap: wrap; }
+  #matfoot .dchecks label { display: flex; gap: 4px; align-items: center; cursor: pointer; }
   #matfoot input[type=range] { flex: 1; min-width: 0; accent-color: var(--accent); }
   #matfoot input[type=text] {
     width: 62px; background: rgba(0, 0, 0, .25); color: var(--text); border: 1px solid var(--border);
@@ -294,14 +296,12 @@
       </select>
     </div>
     <div class="drow"><span>Emissive</span><input id="dddemit" type="range" min="0" max="400" step="10" title="Emissive strength"></div>
-    <div class="drow"><span>RMA order</span>
-      <select id="rmaorder" title="Which channel of the RMA texture holds what">
-        <option value="amr">R·G·B = AO · Metalness · Roughness</option>
-        <option value="rma">R·G·B = Roughness · Metalness · AO</option>
-        <option value="orm">R·G·B = AO · Roughness · Metalness (glTF)</option>
-      </select>
+    <div class="drow" title="Invert a channel of the RMA texture (R roughness, G metalness, B AO): black becomes white"><span>RMA invert</span>
+      <div class="dchecks"><label><input type="checkbox" data-rmai="0"> Roughness</label><label><input type="checkbox" data-rmai="1"> Metalness</label><label><input type="checkbox" data-rmai="2"> AO</label></div>
     </div>
-    <div class="drow"><span>DDD order</span><label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input id="dddflip" type="checkbox"> Flipped: R·G·B = Damage · Dust · Dirt</label></div>
+    <div class="drow" title="Invert a channel of the DDD texture: black becomes white"><span>DDD invert</span>
+      <div class="dchecks"><label><input type="checkbox" data-dddi="0"> Dirt</label><label><input type="checkbox" data-dddi="1"> Dust</label><label><input type="checkbox" data-dddi="2"> Damage</label></div>
+    </div>
     <div class="drow"><span>Suffixes</span>
       <input id="suf0" type="text" title="RMA texture suffix" placeholder="_RMA">
       <input id="suf1" type="text" title="DDD texture suffix" placeholder="_DDD">
@@ -427,14 +427,13 @@ const settings = {
   units: 'auto', defaultRot: null, autoReload: true, installPrompt: 'ask',
   // the DDD material preset, see buildPreset()
   ddd: { colors: ['#5a3b1e', '#d2c7a5', '#3a3a3a'], strength: [1, 1, 1], mode: 'tint', emissive: 1, suffixes: ['_RMA', '_DDD', '_E'],
-    rmaOrder: 'amr', dddFlip: false },   // channel order of the RMA texture (see RMA_ORDERS) and of the DDD texture
+    rmaInvert: [true, true, true], dddInvert: [false, false, false] },   // per-channel inversion (black <-> white) of the RMA and DDD textures
 };
 const DDD_DEFAULTS = JSON.parse(JSON.stringify(settings.ddd));
 try { Object.assign(settings, JSON.parse(localStorage.getItem('settings')) ?? {}); } catch {}
 settings.ddd = { ...DDD_DEFAULTS, ...(settings.ddd ?? {}) };
-for (const k of ['colors', 'strength', 'suffixes']) if (!Array.isArray(settings.ddd[k]) || settings.ddd[k].length !== 3) settings.ddd[k] = DDD_DEFAULTS[k];
+for (const k of ['colors', 'strength', 'suffixes', 'rmaInvert', 'dddInvert']) if (!Array.isArray(settings.ddd[k]) || settings.ddd[k].length !== 3) settings.ddd[k] = DDD_DEFAULTS[k];
 if (!['tint', 'multiply', 'masks'].includes(settings.ddd.mode)) settings.ddd.mode = 'tint';
-if (!['rma', 'amr', 'orm'].includes(settings.ddd.rmaOrder)) settings.ddd.rmaOrder = 'amr';
 const query = new URLSearchParams(location.search);
 if (host) {
   // Command line of the app: model files, and switches such as --shade=checker.
@@ -1413,8 +1412,6 @@ const TEX_LABEL = {
   displacementMap: 'Displace', lightMap: 'Light',
 };
 const DDD_MODES = ['tint', 'multiply', 'masks'];
-// Channel (r, g or b) that holds AO, metalness and roughness in an RMA texture, by order setting.
-const RMA_ORDERS = { amr: ['r', 'g', 'b'], rma: ['b', 'g', 'r'], orm: ['r', 'b', 'g'] };
 
 function collectMaterials(source) {
   const recs = new Map();
@@ -1465,8 +1462,12 @@ const dddUniforms = {
   dddColors: { value: [new THREE.Color(), new THREE.Color(), new THREE.Color()] },
   dddStrength: { value: new V3() },
   dddMode: { value: 0 },
+  rmaInvert: { value: new V3() },
+  dddInvert: { value: new V3() },
 };
 const DDD_PARS = `
+uniform vec3 rmaInvert;   // 1 inverts the channel: roughness, metalness, AO
+uniform vec3 dddInvert;   // 1 inverts the channel: dirt, dust, damage
 #ifdef USE_DDD
 uniform sampler2D dddMap;
 uniform vec3 dddColors[3];
@@ -1477,7 +1478,7 @@ uniform int dddMode;
 const DDD_APPLY = `
 #ifdef USE_DDD
 {
-  vec3 dddMask = clamp(texture2D(dddMap, vUv).DDD_SWIZZLE * dddStrength, 0.0, 1.0);
+  vec3 dddMask = clamp(abs(dddInvert - texture2D(dddMap, vUv).rgb) * dddStrength, 0.0, 1.0);
   if (dddMode == 2) diffuseColor.rgb = vec3(0.1);
   for (int i = 0; i < 3; i++) {
     vec3 target = dddMode == 1 ? diffuseColor.rgb * dddColors[i] : dddColors[i];
@@ -1492,12 +1493,10 @@ function syncDdd() {
   d.colors.forEach((c, i) => dddUniforms.dddColors.value[i].set(c));
   dddUniforms.dddStrength.value.fromArray(d.strength);
   dddUniforms.dddMode.value = Math.max(0, DDD_MODES.indexOf(d.mode));
+  dddUniforms.rmaInvert.value.fromArray(d.rmaInvert.map(Number));
+  dddUniforms.dddInvert.value.fromArray(d.dddInvert.map(Number));
   for (const src of new Set([current, ...tabs.map(t => t.current)])) {
-    for (const r of src?.mats ?? []) {
-      if (!r.built) continue;
-      if (r.preset.emissive) r.built.emissiveIntensity = d.emissive;
-      r.built.needsUpdate = true;   // channel orders live in the shader
-    }
+    for (const r of src?.mats ?? []) if (r.built && r.preset.emissive) r.built.emissiveIntensity = d.emissive;
   }
 }
 
@@ -1528,17 +1527,16 @@ function buildPreset(rec) {
     Object.assign(shader.uniforms, dddUniforms, { dddMap: { value: s.ddd } });
     let f = shader.fragmentShader;
     if (s.rma) {
-      // Read roughness, metalness and AO from the channels the setting names
-      // (three.js itself reads G, B, R).
-      const [ao, metal, rough] = RMA_ORDERS[settings.ddd.rmaOrder];
-      f = f.replace('#include <roughnessmap_fragment>', THREE.ShaderChunk.roughnessmap_fragment.replace('texelRoughness.g', 'texelRoughness.' + rough))
-        .replace('#include <metalnessmap_fragment>', THREE.ShaderChunk.metalnessmap_fragment.replace('texelMetalness.b', 'texelMetalness.' + metal))
-        .replace('#include <aomap_fragment>', THREE.ShaderChunk.aomap_fragment.replace('vAoMapUv ).r', 'vAoMapUv ).' + ao));
+      // RMA packs roughness, metalness, AO into R, G, B; three.js reads G, B, R.
+      // Each channel can be inverted by the rmaInvert uniform (|k - v| flips v when k is 1).
+      f = f.replace('#include <roughnessmap_fragment>', THREE.ShaderChunk.roughnessmap_fragment.replace('texelRoughness.g', 'abs(rmaInvert.x - texelRoughness.r)'))
+        .replace('#include <metalnessmap_fragment>', THREE.ShaderChunk.metalnessmap_fragment.replace('texelMetalness.b', 'abs(rmaInvert.y - texelMetalness.g)'))
+        .replace('#include <aomap_fragment>', THREE.ShaderChunk.aomap_fragment.replace('texture2D( aoMap, vAoMapUv ).r', 'abs(rmaInvert.z - texture2D( aoMap, vAoMapUv ).b)'));
     }
     shader.fragmentShader = f.replace('void main() {', DDD_PARS + 'void main() {')
-      .replace('#include <map_fragment>', '#include <map_fragment>' + DDD_APPLY.replace('DDD_SWIZZLE', settings.ddd.dddFlip ? 'bgr' : 'rgb'));
+      .replace('#include <map_fragment>', '#include <map_fragment>' + DDD_APPLY);
   };
-  m.customProgramCacheKey = () => `ddd-${s.rma ? 1 : 0}${s.ddd ? 1 : 0}-${settings.ddd.rmaOrder}-${settings.ddd.dddFlip ? 1 : 0}`;
+  m.customProgramCacheKey = () => `ddd-${s.rma ? 1 : 0}${s.ddd ? 1 : 0}`;
   m.userData.preset = true;
   rec.built = m;
   return m;
@@ -1719,8 +1717,8 @@ function syncDddUi() {
   document.querySelectorAll('[data-ddds]').forEach(e => { e.value = Math.round(d.strength[+e.dataset.ddds] * 100); });
   $('dddmode').value = d.mode;
   $('dddemit').value = Math.round(d.emissive * 100);
-  $('rmaorder').value = d.rmaOrder;
-  $('dddflip').checked = d.dddFlip;
+  document.querySelectorAll('[data-rmai]').forEach(e => { e.checked = !!d.rmaInvert[+e.dataset.rmai]; });
+  document.querySelectorAll('[data-dddi]').forEach(e => { e.checked = !!d.dddInvert[+e.dataset.dddi]; });
   d.suffixes.forEach((s, i) => { $('suf' + i).value = s; });
 }
 document.querySelectorAll('[data-dddc]').forEach(e => {
@@ -1731,8 +1729,12 @@ document.querySelectorAll('[data-ddds]').forEach(e => {
 });
 $('dddmode').onchange = e => { settings.ddd.mode = e.target.value; syncDdd(); saveSettings(); e.target.blur(); };
 $('dddemit').oninput = e => { settings.ddd.emissive = e.target.value / 100; syncDdd(); saveSettings(); };
-$('rmaorder').onchange = e => { settings.ddd.rmaOrder = e.target.value; syncDdd(); saveSettings(); e.target.blur(); };
-$('dddflip').onchange = e => { settings.ddd.dddFlip = e.target.checked; syncDdd(); saveSettings(); };
+document.querySelectorAll('[data-rmai]').forEach(e => {
+  e.onchange = () => { settings.ddd.rmaInvert[+e.dataset.rmai] = e.checked; syncDdd(); saveSettings(); };
+});
+document.querySelectorAll('[data-dddi]').forEach(e => {
+  e.onchange = () => { settings.ddd.dddInvert[+e.dataset.dddi] = e.checked; syncDdd(); saveSettings(); };
+});
 for (let i = 0; i < 3; i++) {
   $('suf' + i).onchange = e => {
     settings.ddd.suffixes[i] = e.target.value.trim();

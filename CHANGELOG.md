@@ -13,10 +13,10 @@ both `Cargo.toml` files together.
   the textures it carries and the ones it is missing. Click a material to
   select its parts, Alt+click to show only them.
 - DDD material preset, switched per material or for all at once: an RMA
-  texture (ambient occlusion, metalness and roughness in R, G, B; the channel
-  order is a setting, glTF's ORM included), a DDD texture (dirt, dust and
-  damage masks in R, G, B, or flipped, each drawn in its own colour and
-  strength, tinted, multiplied or masks only) and an emissive texture with a
+  texture (roughness, metalness and ambient occlusion in R, G, B; each channel
+  has an invert toggle, all three on by default), a DDD texture (dirt, dust and
+  damage masks in R, G, B, each drawn in its own colour and strength, tinted,
+  multiplied or masks only, each invertible) and an emissive texture with a
   strength slider. Textures named `<base texture>_RMA`,
   `_DDD` and `_E` next to the model are found and switched on by
   themselves; the suffixes can be changed, and any image dropped onto a slot
