@@ -10,14 +10,21 @@ both `Cargo.toml` files together.
 
 ### Added
 - Materials panel (`T`): the file's materials, each with the parts that use it,
-  the textures it carries and the ones it is missing. Click a material to
-  select its parts, Alt+click to show only them.
-- DDD material preset, switched per material or for all at once: an RMA
-  texture (roughness, metalness and ambient occlusion in R, G, B; each channel
-  has an invert toggle, all three on by default), a DDD texture (dirt, dust and
-  damage masks in R, G, B, each drawn in its own colour and strength, tinted,
-  multiplied or masks only, each invertible) and an emissive texture with a
-  strength slider. Textures named `<base texture>_RMA`,
+  the textures it carries (with a small picture of each) and the ones it is
+  missing. Click a material to select
+  its parts, Alt+click to show only them.
+- Shading, picked in the Materials panel: Flat (the base colour, unlit), RMA
+  or CG Shading. RMA adds an RMA texture (roughness, metalness and
+  ambient occlusion in R, G, B; each channel has an invert toggle, all three on
+  by default, and a strength slider fades the texture in; every strength
+  slider shows its value) and an emissive
+  texture with a strength slider; CG Shading adds
+  a DDD texture (dirt, dust and damage masks in R, G, B, each drawn in its own
+  colour and strength, tinted, multiplied or masks only, each invertible). A
+  material can be switched out of the shading on its own, and the shader
+  settings show only what the picked shading uses. "Show only" renders one
+  of the textures alone and unlit, RMA and DDD with their channels in red,
+  green and blue, to check a texture. Textures named `<base texture>_RMA`,
   `_DDD` and `_E` next to the model or in its texture folders are found and
   switched on by themselves, whatever their case and with or without a size
   tag such as `_1024`, also when the base texture itself is missing; the

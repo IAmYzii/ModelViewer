@@ -78,7 +78,7 @@
     display: flex; flex-direction: column; background: var(--panel);
     border: 1px solid var(--border); border-radius: 8px; backdrop-filter: blur(6px);
   }
-  .panel[hidden], #viewmenu[hidden] { display: none; }
+  .panel[hidden], #viewmenu[hidden], #matfoot [hidden], #matfoot[hidden] { display: none; }
   .panel .head { display: flex; gap: 4px; align-items: center; padding: 8px; border-bottom: 1px solid var(--border); }
   .panel .head b { flex: 1; }
   .panel button { padding: 3px 8px; }
@@ -121,16 +121,22 @@
   .mat .k { color: var(--muted); width: 62px; flex: none; }
   .mat .v { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mat .trow.missing .v { color: #e08080; }
+  .mat .tt { width: 18px; height: 18px; flex: none; border-radius: 3px; border: 1px solid var(--border); object-fit: cover;
+    background: rgba(0, 0, 0, .25); image-rendering: auto; }
+  .mat .tt.none { border-style: dashed; background: transparent; }
+  .mat .slot.idle { opacity: .45; }
+  #mats .head select { padding: 2px 4px; font-size: 12px; }
   .mat .slot { border: 1px dashed transparent; border-radius: 4px; margin: 0 -4px; padding: 0 4px; }
   .mat .slot.empty .v { color: var(--muted); font-style: italic; }
   body.dragging .mat .slot { border-color: var(--accent); }
   .mat .slot button { padding: 0 6px; font-size: 11px; height: 18px; line-height: 16px; }
   #matfoot { padding: 6px 8px; border-top: 1px solid var(--border); font-size: 12px; }
   #matfoot summary { cursor: pointer; color: var(--muted); }
-  #matfoot .drow { display: flex; gap: 6px; align-items: center; padding: 3px 0; }
+  #matfoot .drow:not([hidden]) { display: flex; gap: 6px; align-items: center; padding: 3px 0; }
   #matfoot .drow > span { width: 62px; color: var(--muted); flex: none; }
+  #matfoot .drow .pct { width: 40px; flex: none; text-align: right; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
   #matfoot .dchecks { display: flex; gap: 10px; flex-wrap: wrap; }
-  #matfoot .dchecks label { display: flex; gap: 4px; align-items: center; cursor: pointer; }
+  #matfoot .dchecks label:not([hidden]) { display: flex; gap: 4px; align-items: center; cursor: pointer; }
   #matfoot input[type=range] { flex: 1; min-width: 0; accent-color: var(--accent); }
   #matfoot input[type=text] {
     width: 62px; background: rgba(0, 0, 0, .25); color: var(--text); border: 1px solid var(--border);
@@ -231,7 +237,7 @@
   <button id="rotz" title="Rotate 90° around the blue Z axis (Shift: other way)">Rot Z</button>
   <span class="sep"></span>
   <button id="partsbtn" title="Parts list">Parts<kbd>P</kbd></button>
-  <button id="matsbtn" title="Materials: parts and textures of each, DDD preset">Materials<kbd>T</kbd></button>
+  <button id="matsbtn" title="Materials: parts and textures of each, shading (Flat, RMA, CG)">Materials<kbd>T</kbd></button>
   <button id="infobtn" title="Model information">Info<kbd>I</kbd></button>
   <button id="shot" title="Copy a screenshot to the clipboard (Ctrl+C). Shift+click or Ctrl+S saves a PNG.">Screenshot</button>
   <button id="thumb" title="Use the current view as this file's thumbnail in Explorer">Thumbnail</button>
@@ -280,34 +286,43 @@
 <div id="mats" class="panel" hidden>
   <div class="head">
     <b id="matcount">Materials</b>
-    <button id="dddall" title="Turn the DDD preset on for every material">DDD all</button><button id="dddnone" title="Turn the DDD preset off everywhere">Off</button>
+    <select id="shading" title="How the materials are shaded: base colour only, with the RMA texture, or with RMA and DDD">
+      <option value="flat">Flat</option>
+      <option value="rma">RMA</option>
+      <option value="cg">CG Shading</option>
+    </select>
   </div>
   <div id="matlist" class="body"></div>
   <details id="matfoot">
-    <summary>DDD preset settings</summary>
-    <div class="drow"><span>Dirt</span><input type="color" data-dddc="0" title="Dirt colour (red channel)"><input type="range" data-ddds="0" min="0" max="200" step="5" title="Dirt strength"></div>
-    <div class="drow"><span>Dust</span><input type="color" data-dddc="1" title="Dust colour (green channel)"><input type="range" data-ddds="1" min="0" max="200" step="5" title="Dust strength"></div>
-    <div class="drow"><span>Damage</span><input type="color" data-dddc="2" title="Damage colour (blue channel)"><input type="range" data-ddds="2" min="0" max="200" step="5" title="Damage strength"></div>
-    <div class="drow"><span>Blend</span>
+    <summary>Shader settings</summary>
+    <div class="drow" data-for="rma cg" title="Show one texture alone, unlit: RMA and DDD with their channels in red, green and blue (inverts applied), the emissive texture as it is"><span>Show only</span>
+      <div class="dchecks"><label><input type="checkbox" data-only="rma"> RMA</label><label><input type="checkbox" data-only="emissive"> Emissive</label><label data-for="cg"><input type="checkbox" data-only="ddd"> DDD</label></div>
+    </div>
+    <div class="drow" data-for="cg"><span>Dirt</span><input type="color" data-dddc="0" title="Dirt colour (red channel)"><input type="range" data-ddds="0" min="0" max="200" step="5" list="tick100" title="Dirt strength"><output class="pct"></output></div>
+    <div class="drow" data-for="cg"><span>Dust</span><input type="color" data-dddc="1" title="Dust colour (green channel)"><input type="range" data-ddds="1" min="0" max="200" step="5" list="tick100" title="Dust strength"><output class="pct"></output></div>
+    <div class="drow" data-for="cg"><span>Damage</span><input type="color" data-dddc="2" title="Damage colour (blue channel)"><input type="range" data-ddds="2" min="0" max="200" step="5" list="tick100" title="Damage strength"><output class="pct"></output></div>
+    <div class="drow" data-for="cg"><span>Blend</span>
       <select id="dddmode" title="How the channel colours go onto the base colour">
         <option value="tint">Tint toward the colour</option>
         <option value="multiply">Multiply by the colour</option>
         <option value="masks">Masks only</option>
       </select>
     </div>
-    <div class="drow"><span>Emissive</span><input id="dddemit" type="range" min="0" max="400" step="10" title="Emissive strength"></div>
-    <div class="drow" title="Invert a channel of the RMA texture (R roughness, G metalness, B AO): black becomes white"><span>RMA invert</span>
+    <div class="drow" data-for="rma cg"><span>Emissive</span><input id="dddemit" type="range" min="0" max="400" step="10" list="tick100" title="Emissive strength"><output class="pct"></output></div>
+    <div class="drow" data-for="rma cg"><span>RMA</span><input id="rmastr" type="range" min="0" max="200" step="5" list="tick100" title="RMA strength: 0 is the unlit base colour, 100% the texture as it is"><output class="pct"></output>
+    <datalist id="tick100"><option value="100"></option></datalist></div>
+    <div class="drow" data-for="rma cg" title="Invert a channel of the RMA texture (R roughness, G metalness, B AO): black becomes white"><span>RMA invert</span>
       <div class="dchecks"><label><input type="checkbox" data-rmai="0"> Roughness</label><label><input type="checkbox" data-rmai="1"> Metalness</label><label><input type="checkbox" data-rmai="2"> AO</label></div>
     </div>
-    <div class="drow" title="Invert a channel of the DDD texture: black becomes white"><span>DDD invert</span>
+    <div class="drow" data-for="cg" title="Invert a channel of the DDD texture: black becomes white"><span>DDD invert</span>
       <div class="dchecks"><label><input type="checkbox" data-dddi="0"> Dirt</label><label><input type="checkbox" data-dddi="1"> Dust</label><label><input type="checkbox" data-dddi="2"> Damage</label></div>
     </div>
-    <div class="drow"><span>Suffixes</span>
+    <div class="drow" data-for="rma cg"><span>Suffixes</span>
       <input id="suf0" type="text" title="RMA texture suffix" placeholder="_RMA">
       <input id="suf1" type="text" title="DDD texture suffix" placeholder="_DDD">
       <input id="suf2" type="text" title="Emissive texture suffix" placeholder="_E">
     </div>
-    <div class="ihint">Textures named &lt;base texture&gt;&lt;suffix&gt; next to the model or in its texture folders are picked up, in any case and with or without a size tag such as _1024. Drop an image onto a slot, or anywhere when its name says the slot.</div>
+    <div class="ihint" data-for="rma cg">Textures named &lt;base texture&gt;&lt;suffix&gt; next to the model or in its texture folders are picked up, in any case and with or without a size tag such as _1024. Drop an image onto a slot, or anywhere when its name says the slot.</div>
   </details>
 </div>
 
@@ -358,6 +373,7 @@ const host = tauri && {
   watchFiles: paths => tauri.core.invoke('watch_files', { paths }),
   // Image files next to a model file (and in the usual texture folders), as paths.
   listImages: path => tauri.core.invoke('list_images', { path }),
+  // Select a file in Explorer.
   async pickModels() {
     const picked = await tauri.core.invoke('plugin:dialog|open', {
       options: { multiple: true, title: 'Open model', filters: [{ name: '3D models', extensions: ['fbx', 'obj', 'glb', 'usdz'] }] },
@@ -429,13 +445,17 @@ const settings = {
   units: 'auto', defaultRot: null, autoReload: true, installPrompt: 'ask',
   // the DDD material preset, see buildPreset()
   ddd: { colors: ['#5a3b1e', '#d2c7a5', '#3a3a3a'], strength: [1, 1, 1], mode: 'tint', emissive: 1, suffixes: ['_RMA', '_DDD', '_E'],
-    rmaInvert: [true, true, true], dddInvert: [false, false, false] },   // per-channel inversion (black <-> white) of the RMA and DDD textures
+    rmaInvert: [true, true, true], dddInvert: [false, false, false],     // per-channel inversion (black <-> white) of the RMA and DDD textures
+    rmaStrength: 1,    // how much of the RMA texture is used: 0 none, 1 as it is, up to 2
+    shading: 'cg' },   // flat: base colour only · rma: + RMA and emissive · cg: + DDD
 };
 const DDD_DEFAULTS = JSON.parse(JSON.stringify(settings.ddd));
 try { Object.assign(settings, JSON.parse(localStorage.getItem('settings')) ?? {}); } catch {}
 settings.ddd = { ...DDD_DEFAULTS, ...(settings.ddd ?? {}) };
 for (const k of ['colors', 'strength', 'suffixes', 'rmaInvert', 'dddInvert']) if (!Array.isArray(settings.ddd[k]) || settings.ddd[k].length !== 3) settings.ddd[k] = DDD_DEFAULTS[k];
 if (!['tint', 'multiply', 'masks'].includes(settings.ddd.mode)) settings.ddd.mode = 'tint';
+if (!['flat', 'rma', 'cg'].includes(settings.ddd.shading)) settings.ddd.shading = 'cg';
+if (!(settings.ddd.rmaStrength >= 0 && settings.ddd.rmaStrength <= 2)) settings.ddd.rmaStrength = 1;
 const query = new URLSearchParams(location.search);
 if (host) {
   // Command line of the app: model files, and switches such as --shade=checker.
@@ -451,6 +471,9 @@ if (query.has('wire')) { settings.wire = true; settings.wireColor = query.get('w
 for (const flag of ['parts', 'info', 'materials', 'cube', 'normals']) if (query.has(flag)) settings[flag] = true;
 const SHADES = ['textured', 'simple', 'random', 'checker', 'vertex', 'faces', 'normals'];
 if (!SHADES.includes(settings.shade)) settings.shade = 'textured';
+if (['flat', 'rma', 'cg'].includes(query.get('shading'))) settings.ddd.shading = query.get('shading');
+// Show one preset texture alone (--only=rma|emissive|ddd); not saved, a look for this session.
+let only = ['rma', 'emissive', 'ddd'].includes(query.get('only')) ? query.get('only') : null;
 if (!['black', 'white', 'invert', 'custom'].includes(settings.wireColor)) settings.wireColor = 'black';
 if (!['rgb', 'r', 'g', 'b', 'a'].includes(settings.vcChannel)) settings.vcChannel = 'rgb';
 function saveSettings() {
@@ -1402,12 +1425,19 @@ function assignTexture(url, name, targets, done = () => {}) {
   }, e => toast(e.message)).finally(done);
 }
 
-// ---------- materials and the DDD preset ----------
+// ---------- materials and the shading preset ----------
 // One record per material of the file: which parts use it and the preset
 // textures assigned to it. The records live on the tab's source (`mats`).
 // The preset renders a material with an RMA texture (roughness, metalness and
 // ambient occlusion in R, G, B), a DDD texture (dirt, dust and damage masks in
-// R, G, B, each shown in a colour of its own) and an emissive texture.
+// R, G, B, each shown in a colour of its own) and an emissive texture. Which
+// of them are used is the shading setting: flat (none: the base colour,
+// unlit), rma (RMA and emissive) or cg (all three). A material's `on` flag
+// opts it out of RMA and CG shading when false; flat applies to every material.
+const SHADING_USES = { flat: [], rma: ['rma', 'emissive'], cg: ['rma', 'ddd', 'emissive'] };
+const slotUsed = slot => SHADING_USES[settings.ddd.shading].includes(slot);
+if (only && !slotUsed(only)) only = null;   // --only of a texture the shading does not use
+const shaded = rec => settings.ddd.shading === 'flat' || rec.preset.on;
 const PRESET_SLOTS = ['rma', 'ddd', 'emissive'];
 const SLOT_LABEL = { rma: 'RMA', ddd: 'DDD', emissive: 'Emissive' };
 const TEX_LABEL = {
@@ -1434,6 +1464,36 @@ function collectMaterials(source) {
 }
 const recOf = m => current?.mats?.find(r => r.material === m);
 const texName = t => fileName(textureSrc.get(t) ?? '') || t.name || 'embedded';
+// A small picture of a texture for the panel, as a data URL (cached on the
+// texture); null while it has no image, or when the image cannot be drawn.
+const PIC = 32;
+function texThumb(tex) {
+  if (tex.userData.thumb !== undefined) return tex.userData.thumb;
+  const img = tex.image;
+  if (!img) return null;
+  let url = null;
+  try {
+    const c = document.createElement('canvas');
+    c.width = c.height = PIC;
+    const ctx = c.getContext('2d');
+    if (img.data && img.width && img.height) {
+      // Raw pixels (TGA and other DataTextures): drawn when they are 8-bit RGBA.
+      const full = document.createElement('canvas');
+      full.width = img.width; full.height = img.height;
+      const fctx = full.getContext('2d'), id = fctx.createImageData(img.width, img.height);
+      if (img.data.length !== id.data.length || img.data.BYTES_PER_ELEMENT !== 1) throw new Error('not RGBA8');
+      id.data.set(img.data);
+      fctx.putImageData(id, 0, 0);
+      if (!tex.flipY) { ctx.translate(0, PIC); ctx.scale(1, -1); }   // bottom-up data
+      ctx.drawImage(full, 0, 0, PIC, PIC);
+    } else if (img.width && img.height) {
+      ctx.drawImage(img, 0, 0, PIC, PIC);
+    } else throw new Error('no image');
+    url = c.toDataURL();
+  } catch { url = null; }
+  tex.userData.thumb = url;
+  return url;
+}
 
 // What a reload keeps of the presets, by material name; the built materials go.
 function presetMemo(source) {
@@ -1468,9 +1528,11 @@ const dddUniforms = {
   dddMode: { value: 0 },
   rmaInvert: { value: new V3() },
   dddInvert: { value: new V3() },
+  rmaStrength: { value: 1 },
 };
 const DDD_PARS = `
 uniform vec3 rmaInvert;   // 1 inverts the channel: roughness, metalness, AO
+uniform float rmaStrength; // 0: no RMA (roughness 0.6, no metal, no AO) … 1: as the texture says
 uniform vec3 dddInvert;   // 1 inverts the channel: dirt, dust, damage
 #ifdef USE_DDD
 uniform sampler2D dddMap;
@@ -1499,14 +1561,58 @@ function syncDdd() {
   dddUniforms.dddMode.value = Math.max(0, DDD_MODES.indexOf(d.mode));
   dddUniforms.rmaInvert.value.fromArray(d.rmaInvert.map(Number));
   dddUniforms.dddInvert.value.fromArray(d.dddInvert.map(Number));
+  dddUniforms.rmaStrength.value = d.rmaStrength;
   for (const src of new Set([current, ...tabs.map(t => t.current)])) {
-    for (const r of src?.mats ?? []) if (r.built && r.preset.emissive) r.built.emissiveIntensity = d.emissive;
+    for (const r of src?.mats ?? []) {
+      if (!r.built) continue;
+      if (r.preset.emissive) r.built.emissiveIntensity = d.emissive;
+      r.built.aoMapIntensity = d.rmaStrength;
+    }
   }
+}
+
+// One preset texture alone, unlit: each channel in its own primary (inverts
+// applied, so it is the mask the shader sees); the emissive texture as it is.
+// A material without the texture comes out black.
+const ONLY_VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+const ONLY_FRAG = `uniform sampler2D tex; uniform vec3 invert; uniform float has; varying vec2 vUv;
+void main() { gl_FragColor = vec4(abs(invert - texture2D(tex, vUv).rgb) * has, 1.0);
+#ifdef SRGB
+#include <colorspace_fragment>
+#endif
+}`;
+const NO_INVERT = { value: new V3() };
+function buildOnly(rec) {
+  const tex = rec.preset[only] ?? null;
+  const m = new THREE.ShaderMaterial({
+    vertexShader: ONLY_VERT, fragmentShader: ONLY_FRAG,
+    uniforms: { tex: { value: tex }, has: { value: tex ? 1 : 0 },
+      invert: only === 'rma' ? dddUniforms.rmaInvert : only === 'ddd' ? dddUniforms.dddInvert : NO_INVERT },
+    defines: only === 'emissive' ? { SRGB: '' } : {},   // colours come back in sRGB, masks as stored
+    ...SURFACE,
+  });
+  m.userData.preset = true;
+  rec.built = m;
+  return m;
 }
 
 function buildPreset(rec) {
   rec.built?.dispose();
-  const o = rec.material, s = rec.preset;
+  if (only) return buildOnly(rec);
+  const o = rec.material;
+  if (settings.ddd.shading === 'flat') {
+    // The base colour as it is, no lighting.
+    const m = new THREE.MeshBasicMaterial({
+      color: o.color ? o.color.clone() : new THREE.Color(0xffffff),
+      map: o.map ?? null, alphaMap: o.alphaMap ?? null,
+      transparent: !!o.transparent, opacity: o.opacity ?? 1, alphaTest: o.alphaTest ?? 0, ...SURFACE,
+    });
+    m.userData.preset = true;
+    rec.built = m;
+    return m;
+  }
+  // Only the slots the shading uses take part.
+  const s = Object.fromEntries(PRESET_SLOTS.map(k => [k, slotUsed(k) ? rec.preset[k] : null]));
   const m = new THREE.MeshStandardMaterial({
     color: o.color ? o.color.clone() : new THREE.Color(0xffffff),
     map: o.map ?? null, normalMap: o.normalMap ?? null, alphaMap: o.alphaMap ?? null,
@@ -1516,6 +1622,7 @@ function buildPreset(rec) {
   });
   if (o.normalScale) m.normalScale.copy(o.normalScale);
   if (s.rma) m.roughnessMap = m.metalnessMap = m.aoMap = s.rma;
+  m.aoMapIntensity = settings.ddd.rmaStrength;
   if (s.emissive) {
     m.emissiveMap = s.emissive;
     m.emissive.set(0xffffff);
@@ -1533,12 +1640,14 @@ function buildPreset(rec) {
     if (s.rma) {
       // RMA packs roughness, metalness, AO into R, G, B; three.js reads G, B, R.
       // Each channel can be inverted by the rmaInvert uniform (|k - v| flips v when k is 1).
-      f = f.replace('#include <roughnessmap_fragment>', THREE.ShaderChunk.roughnessmap_fragment.replace('texelRoughness.g', 'abs(rmaInvert.x - texelRoughness.r)'))
-        .replace('#include <metalnessmap_fragment>', THREE.ShaderChunk.metalnessmap_fragment.replace('texelMetalness.b', 'abs(rmaInvert.y - texelMetalness.g)'))
+      f = f.replace('#include <roughnessmap_fragment>', THREE.ShaderChunk.roughnessmap_fragment.replace('texelRoughness.g', 'mix(0.6, abs(rmaInvert.x - texelRoughness.r), rmaStrength)'))
+        .replace('#include <metalnessmap_fragment>', THREE.ShaderChunk.metalnessmap_fragment.replace('texelMetalness.b', 'abs(rmaInvert.y - texelMetalness.g) * rmaStrength'))
         .replace('#include <aomap_fragment>', THREE.ShaderChunk.aomap_fragment.replace('texture2D( aoMap, vAoMapUv ).r', 'abs(rmaInvert.z - texture2D( aoMap, vAoMapUv ).b)'));
     }
     shader.fragmentShader = f.replace('void main() {', DDD_PARS + 'void main() {')
-      .replace('#include <map_fragment>', '#include <map_fragment>' + DDD_APPLY);
+      .replace('#include <map_fragment>', '#include <map_fragment>' + DDD_APPLY)
+      // Strength 0 is the unlit base colour (with DDD and emissive), 1 the lit result.
+      .replace('#include <opaque_fragment>', 'outgoingLight = mix(diffuseColor.rgb + totalEmissiveRadiance, outgoingLight, clamp(rmaStrength, 0.0, 1.0));\n#include <opaque_fragment>');
   };
   m.customProgramCacheKey = () => `ddd-${s.rma ? 1 : 0}${s.ddd ? 1 : 0}`;
   m.userData.preset = true;
@@ -1550,7 +1659,7 @@ function buildPreset(rec) {
 function presetMaterials(p) {
   const mats = asArray(p.original).map(m => {
     const r = recOf(m);
-    return r?.preset.on ? (r.built ?? buildPreset(r)) : m;
+    return r && (only || shaded(r)) ? (r.built ?? buildPreset(r)) : m;
   });
   if (!mats.some(m => m.userData.preset)) return null;
   return Array.isArray(p.original) ? mats : mats[0];
@@ -1569,11 +1678,35 @@ function setPreset(rec, on) {
   applyShade();
   renderMaterials();
 }
-function setAllPresets(on) {
-  for (const r of current?.mats ?? []) r.preset.on = on;
-  if (on) settings.shade = 'textured';
+// Pick the shading for every material: the built materials are made again
+// (also those of other tabs, when they show next) and all materials follow.
+function setShading(mode) {
+  settings.ddd.shading = mode;
+  dropBuilt();
+  for (const r of current?.mats ?? []) r.preset.on = mode !== 'flat';
+  if (only && !slotUsed(only)) only = null;
+  if (mode !== 'flat') settings.shade = 'textured';
   applyShade();
   renderMaterials();
+  syncDddUi();
+  saveSettings();
+}
+// The built materials of every tab go; they are made again when next shown.
+function dropBuilt() {
+  for (const src of new Set([current, ...tabs.map(t => t.current)])) {
+    for (const r of src?.mats ?? []) {
+      r.built?.dispose();
+      r.built = null;
+    }
+  }
+}
+// Show one preset texture alone, or (null) the shading again.
+function setOnly(slot) {
+  only = slot;
+  dropBuilt();
+  if (slot) settings.shade = 'textured';
+  applyShade();
+  syncDddUi();
 }
 
 // Put an image into a preset slot; the preset goes on with it.
@@ -1700,7 +1833,8 @@ function renderMaterials() {
     const on = document.createElement('input');
     on.type = 'checkbox';
     on.checked = s.on;
-    on.title = 'DDD preset';
+    on.disabled = settings.ddd.shading === 'flat';
+    on.title = on.disabled ? 'Flat shading applies to every material' : "Shade this material (off: the file's material as it is)";
     on.onchange = () => setPreset(rec, on.checked);
     const sw = make('span', 'msw');
     sw.style.background = m.color ? m.color.getStyle() : 'transparent';
@@ -1723,17 +1857,21 @@ function renderMaterials() {
       chips.append(chip);
     }
     box.append(chips);
-    const row = (cls, k, v) => {
+    // A texture row: label, a small picture of the texture (or an empty box), its name.
+    const row = (cls, k, v, tex) => {
       const r = make('div', cls);
-      r.append(make('span', 'k', k), make('span', 'v', v));
+      const url = tex && texThumb(tex);
+      const pic = url ? Object.assign(make('img', 'tt'), { src: url, alt: '' }) : make('span', 'tt none');
+      r.append(make('span', 'k', k), pic, make('span', 'v', v));
       box.append(r);
       return r;
     };
-    for (const k of TEX_SLOTS) if (m[k]) row('trow', TEX_LABEL[k] ?? k.replace('Map', ''), texName(m[k]));
+    for (const k of TEX_SLOTS) if (m[k]) row('trow', TEX_LABEL[k] ?? k.replace('Map', ''), texName(m[k]), m[k]);
     for (const e of (current.missing ?? []).filter(e => e.material === m)) row('trow missing', 'Missing', e.file);
     for (const slot of PRESET_SLOTS) {
       const tex = s[slot];
-      const r = row('slot' + (tex ? '' : ' empty'), SLOT_LABEL[slot], tex ? tex.name : 'drop an image here');
+      const r = row('slot' + (tex ? '' : ' empty') + (slotUsed(slot) ? '' : ' idle'), SLOT_LABEL[slot], tex ? tex.name : 'drop an image here', tex);
+      if (!slotUsed(slot)) r.title = `Not used by ${$('shading').selectedOptions[0]?.textContent ?? 'this'} shading`;
       r.dataset.mat = i;
       r.dataset.slot = slot;
       const assign = make('button', '', tex ? 'Change…' : 'Assign…');
@@ -1750,13 +1888,19 @@ function renderMaterials() {
   });
 }
 
-// The preset settings in the panel foot.
+// The shader settings in the panel foot: only the rows the shading uses show.
 function syncDddUi() {
   const d = settings.ddd;
+  $('shading').value = d.shading;
+  document.querySelectorAll('[data-only]').forEach(e => { e.checked = e.dataset.only === only; });
+  $('matfoot').hidden = d.shading === 'flat';   // nothing to set for flat
+  document.querySelectorAll('#matfoot [data-for]').forEach(e => { e.hidden = !e.dataset.for.split(' ').includes(d.shading); });
   document.querySelectorAll('[data-dddc]').forEach(e => { e.value = d.colors[+e.dataset.dddc]; });
   document.querySelectorAll('[data-ddds]').forEach(e => { e.value = Math.round(d.strength[+e.dataset.ddds] * 100); });
   $('dddmode').value = d.mode;
   $('dddemit').value = Math.round(d.emissive * 100);
+  $('rmastr').value = Math.round(d.rmaStrength * 100);
+  document.querySelectorAll('#matfoot input[type=range]').forEach(showPct);
   document.querySelectorAll('[data-rmai]').forEach(e => { e.checked = !!d.rmaInvert[+e.dataset.rmai]; });
   document.querySelectorAll('[data-dddi]').forEach(e => { e.checked = !!d.dddInvert[+e.dataset.dddi]; });
   d.suffixes.forEach((s, i) => { $('suf' + i).value = s; });
@@ -1764,11 +1908,16 @@ function syncDddUi() {
 document.querySelectorAll('[data-dddc]').forEach(e => {
   e.oninput = () => { settings.ddd.colors[+e.dataset.dddc] = e.value; syncDdd(); saveSettings(); };
 });
+// The number after a strength slider.
+const showPct = input => { input.nextElementSibling.textContent = input.value + ' %'; };
+// A light snap: a strength slider within a few steps of 100 % settles on it.
+const snapped = input => { if (Math.abs(input.value - 100) <= 8) input.value = 100; showPct(input); return input.value / 100; };
 document.querySelectorAll('[data-ddds]').forEach(e => {
-  e.oninput = () => { settings.ddd.strength[+e.dataset.ddds] = e.value / 100; syncDdd(); saveSettings(); };
+  e.oninput = () => { settings.ddd.strength[+e.dataset.ddds] = snapped(e); syncDdd(); saveSettings(); };
 });
 $('dddmode').onchange = e => { settings.ddd.mode = e.target.value; syncDdd(); saveSettings(); e.target.blur(); };
-$('dddemit').oninput = e => { settings.ddd.emissive = e.target.value / 100; syncDdd(); saveSettings(); };
+$('dddemit').oninput = e => { settings.ddd.emissive = snapped(e.target); syncDdd(); saveSettings(); };
+$('rmastr').oninput = e => { settings.ddd.rmaStrength = snapped(e.target); syncDdd(); saveSettings(); };
 document.querySelectorAll('[data-rmai]').forEach(e => {
   e.onchange = () => { settings.ddd.rmaInvert[+e.dataset.rmai] = e.checked; syncDdd(); saveSettings(); };
 });
@@ -1782,8 +1931,10 @@ for (let i = 0; i < 3; i++) {
     if (current) detectPresetTextures(current).then(renderMaterials);
   };
 }
-$('dddall').onclick = () => setAllPresets(true);
-$('dddnone').onclick = () => setAllPresets(false);
+$('shading').onchange = e => { setShading(e.target.value); e.target.blur(); };
+document.querySelectorAll('[data-only]').forEach(e => {
+  e.onchange = () => setOnly(e.checked ? e.dataset.only : null);
+});
 syncDdd();
 syncDddUi();
 

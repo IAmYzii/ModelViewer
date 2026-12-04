@@ -18,12 +18,16 @@ the discontinued 3D Viewer.
 - Info panel (`I`): size in real units, counts, which attributes exist, and
   details of the selected part
 - Materials panel (`T`): every material of the file with the parts that use it
-  and its textures; click one to select its parts, Alt+click to show only them
-- DDD material preset, per material or for all: an RMA texture (roughness,
-  metalness, ambient occlusion in R, G, B; each channel can be inverted, all
-  three are by default), a DDD texture (dirt, dust and damage masks in R, G, B,
-  each shown in a colour and strength of your choosing, each invertible) and an
-  emissive texture. Textures named `<base texture>_RMA`, `_DDD`, `_E` next to
+  and its textures, each with a small picture; click a material to select its
+  parts, Alt+click to show only them
+- Shading, chosen in the Materials panel: Flat (the base colour, unlit), RMA
+  (plus an RMA texture: roughness, metalness, ambient occlusion in R, G, B;
+  each channel can be inverted, all three are by default, and a strength slider
+  with a readout fades it in; and an emissive texture) or CG Shading (plus a DDD texture: dirt, dust and damage masks in
+  R, G, B, each shown in a colour and strength of your choosing, each
+  invertible). Single materials can opt out. "Show only" renders one of the
+  textures alone and unlit: RMA and DDD with their channels in red, green and
+  blue, the emissive texture as it is. Textures named `<base texture>_RMA`, `_DDD`, `_E` next to
   the model or in its texture folders are picked up on their own, in any case
   and with or without a size tag such as `_1024` (suffixes adjustable); others
   go in by dropping an image onto the slot in the panel
@@ -129,6 +133,6 @@ hand their files to the window that is already open.
 
 `ModelViewer.exe model.fbx --screenshot=out.png` renders the model to a PNG and
 exits. The view can be set from the command line:
-`--shade=textured|simple|random|checker|vertex|faces|normals`, `--vc=rgb|r|g|b|a`,
+`--shade=textured|simple|random|checker|vertex|faces|normals`, `--shading=flat|rma|cg`, `--only=rma|emissive|ddd`, `--vc=rgb|r|g|b|a`,
 `--wire=black|white|invert|custom`, `--explode=0..1`, `--select=<part index>`,
 `--parts`, `--info`, `--cube`, `--normals`, `--copy`.
