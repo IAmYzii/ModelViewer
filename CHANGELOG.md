@@ -14,6 +14,15 @@ both `Cargo.toml` files together.
   turn. Clicking a ring turns the model 90° around that axis, Shift the other
   way. The Rot X / Y / Z buttons wear the same colours.
 - A tag at the grid corner nearest the camera names the size of one square.
+- Textures the file asks for and cannot find are listed in the Info panel. An
+  image of that name dropped anywhere in the window goes into the material
+  slots that asked for it (diffuse, normal, …); the extension may differ. The
+  images stay in place when the file reloads.
+
+### Changed
+- An image dropped on a part textures every part that shares its material; an
+  image dropped beside the model textures the parts that have no texture yet.
+  Remove in the Info panel takes it off all of them again.
 
 ## 0.4.0 – 2026-12-03
 

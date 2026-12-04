@@ -98,7 +98,7 @@
 
   .irow { display: flex; gap: 8px; padding: 2px 10px; }
   .irow .k { color: var(--muted); flex: none; width: 92px; }
-  .irow .v { flex: 1; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  .irow .v { flex: 1; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; white-space: pre-line; }
   .ihead { padding: 8px 10px 3px; font-weight: 600; border-top: 1px solid var(--border); margin-top: 6px; }
   .ihead:first-child { border-top: 0; margin-top: 0; }
   .ihint { padding: 4px 10px; color: var(--muted); }
@@ -533,11 +533,18 @@ const TEX_SLOTS = ['map', 'normalMap', 'bumpMap', 'specularMap', 'emissiveMap', 
   'transmissionMap', 'thicknessMap', 'specularIntensityMap', 'specularColorMap',
   'iridescenceMap', 'iridescenceThicknessMap', 'anisotropyMap'];
 
-// Textures that failed to load would render black; drop them so the model stays visible.
-function dropBrokenTextures(materials) {
+// Textures that failed to load would render black; drop them so the model stays
+// visible, and remember which file each slot asked for, so an image of that
+// name dropped later can fill it (see fillMissing).
+function dropBrokenTextures(materials, source) {
   for (const m of materials) {
     for (const k of TEX_SLOTS) {
-      if (m[k] && !m[k].image) { m[k] = null; m.needsUpdate = true; }
+      const t = m[k];
+      if (!t || (t.image && !(t.isDataTexture && !t.image.data))) continue;
+      const src = textureSrc.get(t);
+      if (src) source.missing.push({ material: m, slot: k, file: fileName(src) });
+      m[k] = null;
+      m.needsUpdate = true;
     }
   }
 }
@@ -1120,12 +1127,15 @@ function renderInfo() {
   row('Vertices', fmt(parts.reduce((n, p) => n + p.verts, 0)));
   row('Materials', fmt(materials.size));
   row('Textures', fmt(textures.size));
+  const missing = [...new Set((current.missing ?? []).map(e => e.file))];
+  if (missing.length) row('Missing', missing.join('\n'));
   row('Normals', of(has('normal')));
   row('UVs', of(has('uv')));
   row('Vertex colors', of(has('color')));
   row('Tangents', of(has('tangent')));
   const skinned = parts.filter(p => p.mesh.isSkinnedMesh).length;
   if (skinned) row('Skinned', of(skinned));
+  if (missing.length) el('ihint', 'Drop the missing textures anywhere in the window: they are matched by name, the extension may differ.');
 
   el('ihead', selected ? `Selected: ${selected.name}` : 'Selected part');
   if (!selected) { el('ihint', 'Click a part in the view or in the parts list.'); return; }
@@ -1151,10 +1161,15 @@ function renderInfo() {
   if (p.customMap) {
     const clear = document.createElement('button');
     clear.textContent = 'Remove';
-    clear.onclick = () => { p.customMap.dispose(); p.customMap = null; applyShade(); renderInfo(); };
+    clear.onclick = () => {
+      const tex = p.customMap;
+      for (const q of parts) if (q.customMap === tex) clearMap(q);
+      applyShade();
+      renderInfo();
+    };
     btns.append(clear);
   }
-  el('ihint', 'You can also drop an image onto a part.');
+  el('ihint', 'A texture goes to every part with the same material. You can also drop an image onto a part, or beside the model for the parts without a texture.');
 }
 
 function showPanels() {
@@ -1166,41 +1181,137 @@ function showPanels() {
 
 // ---------- textures assigned by hand ----------
 const isImage = n => /\.(png|jpe?g|bmp|gif|webp|tga)$/i.test(n);
-// What an image dropped at `point` (or picked without one) should texture.
-function textureTarget(point) {
-  return (point && pick(point.x, point.y)) ?? selected ?? (parts.length === 1 ? parts[0] : null);
+
+// Which file a texture was loaded from, as the model referred to it. The
+// loaders do not keep it, so TextureLoader and TGALoader are made to.
+const textureSrc = new WeakMap();
+for (const Loader of [THREE.TextureLoader, TGALoader]) {
+  const load = Loader.prototype.load;
+  Loader.prototype.load = function (url, ...rest) {
+    const tex = load.call(this, url, ...rest);
+    if (tex && typeof url === 'string') textureSrc.set(tex, url);
+    return tex;
+  };
 }
 
-function assignTextureFile(file, p) {
-  const url = URL.createObjectURL(file);
-  assignTexture(url, file.name, p, () => URL.revokeObjectURL(url));
+// An image file as a texture for the model's materials.
+function loadImageTexture(url, name, flipY = textureFlipY()) {
+  return new Promise((resolve, reject) => {
+    const loader = /\.tga$/i.test(name) ? new TGALoader() : new THREE.TextureLoader();
+    loader.load(url, tex => {
+      tex.name = name;
+      tex.flipY = flipY;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      resolve(tex);
+    }, undefined, () => reject(new Error(`Could not read ${name} as an image.`)));
+  });
 }
 
-function assignTexture(url, name, p, done = () => {}) {
-  const loader = /\.tga$/i.test(name) ? new TGALoader() : new THREE.TextureLoader();
-  loader.load(url, tex => {
-    done();
-    tex.name = name;
-    tex.flipY = textureFlipY();
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-    p.customMap?.dispose();
-    p.customMap = tex;
+// The missing-texture slots an image of this name fits: the same file name,
+// or failing that the same name with another extension (.psd and .tga
+// references are often handed over as .png).
+const lowerName = p => p.split(/[\\/]/).pop().toLowerCase();
+const stemOf = p => lowerName(p).replace(/\.[^.]*$/, '');
+function missingFor(name, source = current) {
+  const list = source?.missing ?? [];
+  const exact = list.filter(e => lowerName(e.file) === lowerName(name));
+  return exact.length ? exact : list.filter(e => stemOf(e.file) === stemOf(name));
+}
+
+// Slots that hold colours; everything else (normals, roughness…) is linear data.
+const COLOR_SLOTS = new Set(['map', 'emissiveMap', 'sheenColorMap', 'specularColorMap']);
+
+// Put an image into the missing-texture slots it is named for. Resolves to
+// how many slots it filled.
+async function fillMissing(url, name, source = current) {
+  const hits = missingFor(name, source);
+  if (!hits.length) return 0;
+  const tex = await loadImageTexture(url, name, textureFlipY(source.name));
+  let linear = null;
+  for (const { material, slot } of hits) {
+    if (!COLOR_SLOTS.has(slot) && !linear) { linear = tex.clone(); linear.colorSpace = THREE.NoColorSpace; }
+    material[slot] = COLOR_SLOTS.has(slot) ? tex : linear;
+    material.needsUpdate = true;
+  }
+  if (!hits.some(h => COLOR_SLOTS.has(h.slot))) tex.dispose();
+  source.missing = source.missing.filter(e => !hits.includes(e));
+  if (source === current) { settings.shade = 'textured'; applyShade(); renderInfo(); }
+  return hits.length;
+}
+
+// After a reload the file's textures are missing again: the images dropped for
+// them go back in.
+async function refillMissing(source) {
+  for (const d of source.dropped) await fillMissing(d.url, d.name, source).catch(e => console.error(e));
+}
+
+// Images dropped at `point` or picked in the Info panel: each one named like a
+// missing texture fills those slots, whatever it was dropped on; the first
+// other one goes where textureTargets() says. `blob` marks object URLs made
+// for this drop, which are kept while a reload may need them.
+async function dropImages(images, point) {
+  let other = null;
+  const filled = [];
+  for (const img of images) {
+    if (missingFor(img.name).length) {
+      if (img.blob) active.blobUrls.push(img.url);
+      current.dropped.push({ url: img.url, name: img.name });
+      const n = await fillMissing(img.url, img.name).catch(e => { toast(e.message); return 0; });
+      if (n) filled.push(img.name);
+    } else if (!other) other = img;
+    else if (img.blob) URL.revokeObjectURL(img.url);
+  }
+  if (filled.length) toast(`${filled.join(', ')}: missing texture${filled.length > 1 ? 's' : ''} filled in`, 'info');
+  if (!other) return;
+  const targets = textureTargets(point);
+  const release = other.blob ? () => URL.revokeObjectURL(other.url) : () => {};
+  if (targets.length) assignTexture(other.url, other.name, targets, release);
+  else { release(); toast(NO_TARGET); }
+}
+// What an image dropped at `point` should texture: dropped on a part, every
+// part with that part's material; dropped beside the model, every part that
+// has no texture yet. Picked without a point (Info panel), the selected part's
+// material group.
+function textureTargets(point) {
+  const hit = point && pick(point.x, point.y);
+  if (hit) return sameMaterial(hit);
+  if (!point && selected) return sameMaterial(selected);
+  return parts.filter(p => !p.customMap && !asArray(p.original).some(m => m.map));
+}
+const NO_TARGET = 'Every part has a texture already. Drop the image onto a part to replace its texture.';
+
+// Parts that share a material with `p`: the same material object from the file,
+// or one of the same name.
+function sameMaterial(p) {
+  const mats = asArray(p.original);
+  const names = new Set(mats.map(m => m.name).filter(Boolean));
+  return parts.filter(q => asArray(q.original).some(m => mats.includes(m) || names.has(m.name)));
+}
+
+// Take the assigned texture off a part; it is disposed once no part uses it.
+function clearMap(p) {
+  const tex = p.customMap;
+  p.customMap = null;
+  if (tex && !parts.some(q => q.customMap === tex)) tex.dispose();
+}
+
+function assignTexture(url, name, targets, done = () => {}) {
+  loadImageTexture(url, name).then(tex => {
+    for (const p of targets) { clearMap(p); p.customMap = tex; }
     settings.shade = 'textured';
     applyShade();
     renderInfo();
-  }, undefined, () => {
-    done();
-    toast(`Could not read ${name} as an image.`);
-  });
+    if (targets.length > 1) toast(`${name} assigned to ${targets.length} parts`, 'info');
+  }, e => toast(e.message)).finally(done);
 }
 
 // ---------- loading ----------
 const isModel = n => /\.(fbx|obj|glb|usdz)$/i.test(n);
 // Textures added in the viewer (checker, assigned images) must follow the
 // orientation the active model's UVs were made for; glTF is the odd one out.
-const textureFlipY = () => !/\.glb$/i.test(current?.name ?? '');
+const textureFlipY = (name = current?.name ?? '') => !/\.glb$/i.test(name);
 // Whether the bytes contain the ASCII text (USDZ archives are stored uncompressed).
 function bytesContain(buffer, text) {
   const b = new Uint8Array(buffer), t = new TextEncoder().encode(text), last = b.length - t.length;
@@ -1235,6 +1346,8 @@ const diskPathOf = href =>
 async function loadModel(source, data, keepTab = null) {
   const keep = !!keepTab;
   const { name, files, basePath } = source;
+  source.missing = [];           // texture slots the file could not fill, see dropBrokenTextures
+  source.dropped ??= [];         // images dropped for them, put back after a reload
   const manager = new THREE.LoadingManager();
   manager.addHandler(/\.tga$/i, new TGALoader(manager));
   manager.setURLModifier(url => {
@@ -1243,7 +1356,11 @@ async function loadModel(source, data, keepTab = null) {
   });
   let pending = false, loaded = null, materials = null, afterTextures = null;
   manager.onStart = () => (pending = true);
-  manager.onLoad = () => { pending = false; if (materials) dropBrokenTextures(materials); afterTextures?.(); };
+  manager.onLoad = () => {
+    pending = false;
+    if (materials) { dropBrokenTextures(materials, source); refillMissing(source); }
+    afterTextures?.();
+  };
 
   if (/\.fbx$/i.test(name)) {
     // FBX 6.x binaries (old 3ds Max exports) are rewritten as 7.x text first.
@@ -1303,7 +1420,7 @@ async function loadModel(source, data, keepTab = null) {
     Object.assign(m, SURFACE);
     if (m.transparent && m.opacity === 0) { m.opacity = 1; m.transparent = false; }
   });
-  if (!pending) dropBrokenTextures(materials);
+  if (!pending) { dropBrokenTextures(materials, source); refillMissing(source); }
 
   let hasGeometry = false;
   loaded.traverse(o => { if (o.geometry?.attributes?.position?.count) hasGeometry = true; });
@@ -1489,12 +1606,10 @@ async function openFiles(fileList, dropPoint = null) {
   const list = [...fileList];
   const main = list.find(f => isModel(f.name));
   if (!main) {
-    // An image on its own is a texture for the part it was dropped on.
-    const image = list.find(f => isImage(f.name));
-    if (!image || !model) { toast('No model file (.fbx, .obj, .glb, .usdz) in the selection.'); return; }
-    const target = textureTarget(dropPoint);
-    if (target) assignTextureFile(image, target);
-    else toast('Drop the image onto the part it belongs to.');
+    // Images on their own are textures, see dropImages().
+    const images = list.filter(f => isImage(f.name));
+    if (!images.length || !model) { toast('No model file (.fbx, .obj, .glb, .usdz) in the selection.'); return; }
+    dropImages(images.map(f => ({ url: URL.createObjectURL(f), name: f.name, blob: true })), dropPoint);
     return;
   }
   $('busy').style.display = 'grid';
@@ -1528,11 +1643,9 @@ async function openPaths(paths, dropPoint = null) {
     for (const p of models) await openUrl(diskUrl(p));
     return;
   }
-  const image = paths.find(isImage);
-  if (!image || !model) { if (paths.length) toast('No model file (.fbx, .obj, .glb, .usdz) in the selection.'); return; }
-  const target = textureTarget(dropPoint);
-  if (target) assignTexture(diskUrl(image), fileName(image), target);
-  else toast('Drop the image onto the part it belongs to.');
+  const images = paths.filter(isImage);
+  if (!images.length || !model) { if (paths.length) toast('No model file (.fbx, .obj, .glb, .usdz) in the selection.'); return; }
+  dropImages(images.map(p => ({ url: diskUrl(p), name: fileName(p), blob: false })), dropPoint);
 }
 
 async function openUrl(url) {
@@ -1713,7 +1826,8 @@ const toggle = (key, apply) => () => { settings[key] = !settings[key]; apply(); 
 $('open').onclick = () => (host ? host.pickModels().then(paths => openPaths(paths)) : $('file').click());
 $('file').onchange = e => { openFiles(e.target.files); e.target.value = ''; };
 $('texfile').onchange = e => {
-  if (e.target.files[0] && selected) assignTextureFile(e.target.files[0], selected);
+  const f = e.target.files[0];
+  if (f && model) dropImages([{ url: URL.createObjectURL(f), name: f.name, blob: true }], null);
   e.target.value = '';
 };
 $('frame').onclick = frame;

@@ -18,7 +18,12 @@ the discontinued 3D Viewer.
 - Info panel (`I`): size in real units, counts, which attributes exist, and
   details of the selected part
 - Explode slider to pull parts apart
-- Assign a texture to a part: drop an image on it, or use the Info panel
+- Assign a texture by hand: drop an image on a part and every part with that
+  material gets it; drop it beside the model and the parts without a texture
+  get it. The Info panel has the same for the selected part
+- Textures the file refers to but that are nowhere to be found are listed in the
+  Info panel; drop an image of that name anywhere in the window and it goes into
+  the right material slots (the extension may differ, e.g. `.png` for a `.psd`)
 - Reloads the model when the file changes on disk, keeping the view (`F5` forces it)
 - Screenshot with transparent background: `Ctrl+C` copies, `Ctrl+S` saves a PNG
 - Thumbnails in Explorer (and any file manager that uses the shell's thumbnails):
