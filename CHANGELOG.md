@@ -18,10 +18,12 @@ both `Cargo.toml` files together.
   damage masks in R, G, B, each drawn in its own colour and strength, tinted,
   multiplied or masks only, each invertible) and an emissive texture with a
   strength slider. Textures named `<base texture>_RMA`,
-  `_DDD` and `_E` next to the model are found and switched on by
-  themselves; the suffixes can be changed, and any image dropped onto a slot
-  row (or anywhere, when its name ends with the suffix) goes into that slot.
-  The preset survives a reload of the file.
+  `_DDD` and `_E` next to the model or in its texture folders are found and
+  switched on by themselves, whatever their case and with or without a size
+  tag such as `_1024`, also when the base texture itself is missing; the
+  suffixes can be changed, and any image dropped onto a slot row (or anywhere,
+  when its name says the slot) goes into that slot. The preset survives a
+  reload of the file.
 - Test model `test/ddd/crate.obj` with `crate_D`, `crate_RMA`, `crate_DDD` and
   `crate_E` textures for the preset.
 

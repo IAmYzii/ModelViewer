@@ -24,8 +24,9 @@ the discontinued 3D Viewer.
   three are by default), a DDD texture (dirt, dust and damage masks in R, G, B,
   each shown in a colour and strength of your choosing, each invertible) and an
   emissive texture. Textures named `<base texture>_RMA`, `_DDD`, `_E` next to
-  the model are picked up on their own (suffixes adjustable); others go in by
-  dropping an image onto the slot in the panel
+  the model or in its texture folders are picked up on their own, in any case
+  and with or without a size tag such as `_1024` (suffixes adjustable); others
+  go in by dropping an image onto the slot in the panel
 - Explode slider to pull parts apart
 - Assign a texture by hand: drop an image on a part and every part with that
   material gets it; drop it beside the model and the parts without a texture

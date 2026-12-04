@@ -93,6 +93,29 @@ fn mime_for(path: &Path) -> &'static str {
     }
 }
 
+/// Image files next to a model and in the usual texture folders around it,
+/// as absolute paths; the page matches preset textures against their names.
+#[tauri::command]
+fn list_images(path: String) -> Vec<String> {
+    const IMAGE_EXTENSIONS: [&str; 7] = ["png", "jpg", "jpeg", "tga", "bmp", "gif", "webp"];
+    let Some(dir) = Path::new(&path).parent() else { return Vec::new() };
+    let mut out = Vec::new();
+    for sub in std::iter::once(".").chain(TEXTURE_DIRS.iter().copied()) {
+        let Ok(entries) = fs::read_dir(dir.join(sub)) else { continue };
+        for entry in entries.flatten() {
+            let file = entry.path();
+            let is_image = file
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| IMAGE_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()));
+            if is_image && file.is_file() {
+                out.push(file.to_string_lossy().into_owned());
+            }
+        }
+    }
+    out
+}
+
 fn disk_response(request: &http::Request<Vec<u8>>) -> http::Response<Vec<u8>> {
     let decoded = percent_decode(request.uri().path());
     // "/C:/dir/file" -> "C:/dir/file"; a UNC path keeps its two leading slashes.
@@ -595,6 +618,7 @@ fn main() {
         .register_uri_scheme_protocol("fs", |_context, request| disk_response(&request))
         .invoke_handler(tauri::generate_handler![
             launch_args,
+            list_images,
             watch_files,
             copy_image,
             save_file,

@@ -307,7 +307,7 @@
       <input id="suf1" type="text" title="DDD texture suffix" placeholder="_DDD">
       <input id="suf2" type="text" title="Emissive texture suffix" placeholder="_E">
     </div>
-    <div class="ihint">Textures named &lt;base texture&gt;&lt;suffix&gt; next to the model are picked up; Drop an image onto a slot, or anywhere when its name ends with the suffix.</div>
+    <div class="ihint">Textures named &lt;base texture&gt;&lt;suffix&gt; next to the model or in its texture folders are picked up, in any case and with or without a size tag such as _1024. Drop an image onto a slot, or anywhere when its name says the slot.</div>
   </details>
 </div>
 
@@ -356,6 +356,8 @@ const host = tauri && {
   // Watch this list of files (replacing the previous list); "file-changed"
   // fires when one of them has been rewritten.
   watchFiles: paths => tauri.core.invoke('watch_files', { paths }),
+  // Image files next to a model file (and in the usual texture folders), as paths.
+  listImages: path => tauri.core.invoke('list_images', { path }),
   async pickModels() {
     const picked = await tauri.core.invoke('plugin:dialog|open', {
       options: { multiple: true, title: 'Open model', filters: [{ name: '3D models', extensions: ['fbx', 'obj', 'glb', 'usdz'] }] },
@@ -1315,7 +1317,9 @@ async function fillMissing(url, name, source = current) {
   }
   if (!hits.some(h => COLOR_SLOTS.has(h.slot))) tex.dispose();
   source.missing = source.missing.filter(e => !hits.includes(e));
-  if (source === current) { settings.shade = 'textured'; applyShade(); renderInfo(); }
+  if (source === current) { settings.shade = 'textured'; applyShade(); renderInfo(); renderMaterials(); }
+  // A base texture that just arrived may be what the preset textures are named after.
+  if (hits.some(h => h.slot === 'map') && source.mats) detectPresetTextures(source).then(() => { if (source === current) renderMaterials(); });
   return hits.length;
 }
 
@@ -1589,34 +1593,71 @@ function clearSlot(rec, slot) {
 }
 
 // Names the preset textures of a material may be built on: its base texture
-// without a diffuse suffix, that name as is, and the material's own name.
-const BASE_SUFFIX = /[_-](d|diff|diffuse|albedo|basecolor|base_color|col|color|c)$/i;
+// (the one it has, or the one it is missing) without a diffuse suffix, that
+// name as is, and the material's own name. Names are compared in a normal
+// form: lower case, no extension, '-' as '_', and without size tags such as
+// _1024, _2k or _512x512, so jugr_01_a_RMA_1024.png and tex_unit_Jugger_rma.tga
+// both count as <stem>_RMA.
+const BASE_SUFFIX = /_(d|diff|diffuse|albedo|basecolor|base_color|col|color|c)$/;
+const SIZE_TAG = /_(\d{2,5}|\d+k|\d+x\d+)$/;
 const PROBE_EXTS = ['png', 'jpg', 'tga'];
-function presetStems(rec) {
-  const stems = [];
+function normName(name) {
+  let s = stemOf(name).replace(/-/g, '_'), t;
+  while ((t = s.replace(SIZE_TAG, '')) !== s) s = t;
+  return s;
+}
+function presetStems(rec, source = current) {
+  const names = [];
   const map = rec.material.map;
   const src = map && (textureSrc.get(map) ?? map.name);
-  if (src) {
-    const s = fileName(src).replace(/\.[^.]*$/, '');
-    stems.push(s.replace(BASE_SUFFIX, ''), s);
+  if (src) names.push(fileName(src));
+  for (const e of source?.missing ?? []) if (e.material === rec.material && e.slot === 'map') names.push(e.file);
+  if (rec.material.name) names.push(rec.material.name);
+  const stems = [];
+  for (const n of names.filter(Boolean)) {
+    const s = normName(n);
+    stems.push(s, normName(s.replace(BASE_SUFFIX, '')));
   }
-  if (rec.material.name) stems.push(rec.material.name);
   return [...new Set(stems.filter(Boolean))];
+}
+// Does an image of this name belong in a preset slot of this material?
+function fitsSlot(name, rec, suffix, source = current) {
+  const n = normName(name), suf = suffix.toLowerCase().replace(/-/g, '_');
+  return presetStems(rec, source).some(stem => n === stem + suf);
 }
 // A URL to try for a file next to the model, or null when there is nowhere to look.
 function siblingUrl(source, name) {
   return source.files.get(name.toLowerCase()) ?? (source.basePath ? source.basePath + encodeURIComponent(name) : null);
 }
-// Look next to the model for <stem><suffix>.<ext> for every empty slot.
+// The images around the model, [{ name, url }], from the files handed over with
+// it or, for a file on disk, from the folder and the usual texture folders.
+async function siblingImages(source) {
+  const list = [...source.files].filter(([n]) => isImage(n)).map(([n, url]) => ({ name: n, url }));
+  if (source.diskPath && host) {
+    source.listing ??= host.listImages(source.diskPath).catch(() => []);
+    for (const p of await source.listing) list.push({ name: fileName(p), url: diskUrl(p) });
+  }
+  return list;
+}
+// Fill every empty preset slot from the images around the model: one named
+// <stem><suffix> in any case or size, or failing a listing, a probe for
+// <stem><suffix>.<ext>.
 async function detectPresetTextures(source) {
   if (!source.files.size && !source.basePath) return;
+  const images = await siblingImages(source);
+  const rank = img => { const i = PROBE_EXTS.indexOf(img.name.split('.').pop().toLowerCase()); return i < 0 ? PROBE_EXTS.length : i; };
+  images.sort((a, b) => rank(a) - rank(b));
   const jobs = [];
   for (const rec of source.mats) {
     for (const [i, slot] of PRESET_SLOTS.entries()) {
       const suffix = settings.ddd.suffixes[i];
       if (rec.preset[slot] || !suffix) continue;
       jobs.push((async () => {
-        for (const stem of presetStems(rec)) {
+        for (const img of images) {
+          if (fitsSlot(img.name, rec, suffix, source) && await setSlot(rec, slot, img.url, img.name, source).then(() => true, () => false)) return;
+        }
+        if (images.length) return;
+        for (const stem of presetStems(rec, source)) {
           for (const ext of PROBE_EXTS) {
             const name = `${stem}${suffix}.${ext}`;
             const url = siblingUrl(source, name);
@@ -1630,11 +1671,10 @@ async function detectPresetTextures(source) {
 }
 // The preset slot an image is named for (<stem><suffix>), or null.
 function slotFor(name) {
-  const stem = stemOf(name);
   for (const rec of current?.mats ?? []) {
     for (const [i, slot] of PRESET_SLOTS.entries()) {
-      const suffix = settings.ddd.suffixes[i]?.toLowerCase();
-      if (suffix && presetStems(rec).some(s => (s + suffix).toLowerCase() === stem)) return { rec, slot };
+      const suffix = settings.ddd.suffixes[i];
+      if (suffix && fitsSlot(name, rec, suffix)) return { rec, slot };
     }
   }
   return null;
@@ -1787,6 +1827,7 @@ async function loadModel(source, data, keepTab = null) {
   const keep = !!keepTab;
   const { name, files, basePath } = source;
   source.missing = [];           // texture slots the file could not fill, see dropBrokenTextures
+  source.listing = null;         // images around the file, listed again on reload (siblingImages)
   source.dropped ??= [];         // images dropped for them, put back after a reload
   const manager = new THREE.LoadingManager();
   manager.addHandler(/\.tga$/i, new TGALoader(manager));
