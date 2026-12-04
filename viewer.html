@@ -10,6 +10,7 @@
     --panel: rgba(24, 26, 30, .86); --border: rgba(255, 255, 255, .12);
     --text: #e8eaed; --muted: #9aa0a8; --accent: #4c9dff;
     --top: 88px; /* bottom edge of the toolbar, kept in sync by script */
+    --ax-x: #ff5f5f; --ax-y: #7ed957; --ax-z: #4c9dff; /* world axes, as in the gizmo */
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; }
@@ -51,6 +52,13 @@
   button { backdrop-filter: blur(6px); }
   button:hover, select:hover { border-color: rgba(255, 255, 255, .3); }
   button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #rotx, #roty, #rotz { font-weight: 600; }
+  #rotx { color: var(--ax-x); border-color: color-mix(in srgb, var(--ax-x) 50%, transparent); }
+  #roty { color: var(--ax-y); border-color: color-mix(in srgb, var(--ax-y) 50%, transparent); }
+  #rotz { color: var(--ax-z); border-color: color-mix(in srgb, var(--ax-z) 50%, transparent); }
+  #rotx:hover { border-color: var(--ax-x); }
+  #roty:hover { border-color: var(--ax-y); }
+  #rotz:hover { border-color: var(--ax-z); }
   kbd { opacity: .55; font: inherit; margin-left: 6px; }
   select { padding: 6px 6px; }
   select option { background: #24272c; }
@@ -182,9 +190,9 @@
   <label class="slider" title="Push parts away from the center">Explode
     <input id="explode" type="range" min="0" max="100" value="0"></label>
   <span class="sep"></span>
-  <button id="rotx" title="Rotate 90° around X (Shift: other way)">Rot X</button>
-  <button id="roty" title="Rotate 90° around Y (Shift: other way)">Rot Y</button>
-  <button id="rotz" title="Rotate 90° around Z (Shift: other way)">Rot Z</button>
+  <button id="rotx" title="Rotate 90° around the red X axis (Shift: other way)">Rot X</button>
+  <button id="roty" title="Rotate 90° around the green Y axis (Shift: other way)">Rot Y</button>
+  <button id="rotz" title="Rotate 90° around the blue Z axis (Shift: other way)">Rot Z</button>
   <span class="sep"></span>
   <button id="partsbtn" title="Parts list">Parts<kbd>P</kbd></button>
   <button id="infobtn" title="Model information">Info<kbd>I</kbd></button>
@@ -234,7 +242,7 @@
 
 <div id="empty"><div><b>Drop a model here (.fbx, .obj, .glb, .usdz)</b>or click Open. Every model opens in its own tab.</div></div>
 <div id="stats"></div>
-<div id="help">Left drag: rotate · Right drag: pan · Wheel: zoom · Click: select part</div>
+<div id="help">Left drag: rotate · Right drag: pan · Wheel: zoom · Click: select part · Click a gizmo ring: turn 90°</div>
 <div id="drop"></div>
 <div id="toast"></div>
 <div id="busy">Loading…</div>
@@ -397,8 +405,113 @@ new ResizeObserver(() => {
 
 renderer.setAnimationLoop(() => {
   controls.update();
-  renderer.render(scene, camera);
+  drawFrame();
 });
+
+function drawFrame() {
+  placeGridTag();
+  renderer.render(scene, camera);
+  drawGizmo();
+}
+
+// ---------- axis gizmo ----------
+// The world axes and a rotation ring around each, drawn in a small viewport of
+// their own in the bottom-right corner, turned like the main camera. The cone
+// on a ring shows which way the positive turn goes. Clicking a ring turns the
+// model 90° around that axis, like the Rot buttons (Shift: the other way).
+const AXIS_COLORS = { x: 0xff5f5f, y: 0x7ed957, z: 0x4c9dff };   // --ax-x/y/z in the CSS
+const GIZMO = { size: 140, right: 12, bottom: 48 };
+const gizmoScene = new THREE.Scene();
+const gizmoCamera = new THREE.OrthographicCamera(-1.75, 1.75, 1.75, -1.75, 0.1, 30);
+const gizmoRings = {};   // axis -> invisible, fatter ring used for picking
+{
+  const letter = (text, color) => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const ctx = c.getContext('2d');
+    ctx.font = '600 46px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#' + color.toString(16).padStart(6, '0');
+    ctx.fillText(text, 32, 35);
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthTest: false }));
+    s.scale.setScalar(0.42);
+    return s;
+  };
+  // Each axis is built along +Z, its ring in the XY plane, then turned into place.
+  const place = { x: g => g.rotateY(Math.PI / 2), y: g => g.rotateX(-Math.PI / 2), z: g => g };
+  const R = 1.2;   // ring radius
+  for (const axis of ['x', 'y', 'z']) {
+    const color = AXIS_COLORS[axis];
+    const solid = new THREE.MeshBasicMaterial({ color });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(R, 0.04, 8, 72),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.6 }));
+    const hit = new THREE.Mesh(new THREE.TorusGeometry(R, 0.18, 6, 36), new THREE.MeshBasicMaterial({ visible: false }));
+    hit.userData = { axis, ring };
+    const g = new THREE.Group();
+    g.add(
+      new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.85, 12).rotateX(Math.PI / 2).translate(0, 0, 0.425), solid),
+      new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.25, 16).rotateX(Math.PI / 2).translate(0, 0, 0.97), solid),
+      ring, hit,
+      // arrowhead on the ring, pointing along the positive turn (right-hand rule)
+      new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.28, 16).translate(R, 0.07, 0), solid),
+    );
+    const l = letter(axis.toUpperCase(), color);
+    l.position.set(0, 0, 1.5);
+    g.add(l);
+    place[axis](g);
+    gizmoScene.add(g);
+    gizmoRings[axis] = hit;
+  }
+}
+
+// Where the gizmo sits, in CSS pixels from the top-left; it moves left of the
+// Parts panel while that is open.
+function gizmoRect() {
+  const right = GIZMO.right + ($('parts').hidden ? 0 : 290);
+  return { x: innerWidth - right - GIZMO.size, y: innerHeight - GIZMO.bottom - GIZMO.size, size: GIZMO.size };
+}
+
+const gizmoDir = new V3();
+function drawGizmo() {
+  if (!model) return;
+  camera.getWorldDirection(gizmoDir);
+  gizmoCamera.position.copy(gizmoDir).multiplyScalar(-10);
+  gizmoCamera.quaternion.copy(camera.quaternion);
+  const r = gizmoRect();
+  const y = innerHeight - r.y - r.size;   // WebGL counts from the bottom
+  renderer.autoClear = false;
+  renderer.clearDepth();
+  renderer.setScissorTest(true);
+  renderer.setScissor(r.x, y, r.size, r.size);
+  renderer.setViewport(r.x, y, r.size, r.size);
+  renderer.render(gizmoScene, gizmoCamera);
+  renderer.setScissorTest(false);
+  renderer.setViewport(0, 0, innerWidth, innerHeight);
+  renderer.autoClear = true;
+}
+
+// The ring under a screen position, or null.
+const gizmoPointer = new THREE.Vector2();
+function gizmoHit(clientX, clientY) {
+  if (!model) return null;
+  const r = gizmoRect();
+  const u = (clientX - r.x) / r.size, v = (clientY - r.y) / r.size;
+  if (u < 0 || u > 1 || v < 0 || v > 1) return null;
+  gizmoPointer.set(u * 2 - 1, 1 - v * 2);
+  raycaster.setFromCamera(gizmoPointer, gizmoCamera);
+  return raycaster.intersectObjects(Object.values(gizmoRings), false)[0]?.object.userData.axis ?? null;
+}
+let gizmoHover = null;
+function hoverGizmo(axis) {
+  if (axis === gizmoHover) return;
+  if (gizmoHover) gizmoRings[gizmoHover].userData.ring.material.opacity = 0.6;
+  gizmoHover = axis;
+  if (axis) gizmoRings[axis].userData.ring.material.opacity = 1;
+  canvas.style.cursor = axis ? 'pointer' : '';
+}
 
 // ---------- helpers ----------
 const asArray = v => (Array.isArray(v) ? v : [v]);
@@ -504,11 +617,11 @@ function frame() {
 
 function disposeHelper(obj) {
   scene.remove(obj);
-  obj.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); });
+  obj.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); });
 }
 
 function buildGrid() {
-  if (grid) { disposeHelper(grid); grid = null; }
+  if (grid) { disposeHelper(grid); grid = null; gridTag = null; }
   if (!model) return;
   const box = viewBox();
   if (box.isEmpty()) return;
@@ -524,7 +637,74 @@ function buildGrid() {
   const snap = v => Math.round(v / cell) * cell;
   grid.position.set(snap(center.x), box.min.y, snap(center.z));
   grid.visible = settings.grid;
+  gridTag = makeGridTag(cells * cell / 2);
+  grid.add(gridTag);
   scene.add(grid);
+}
+
+// A small tag naming the size of one grid square. It hangs off the grid corner
+// nearest the camera and keeps its pixel size; placeGridTag() moves it each frame.
+let gridTag = null;
+const TAG_PX = 18;
+function makeGridTag(half) {
+  const text = gridLabel();
+  const dpr = 2, pad = 8 * dpr, sq = 9 * dpr, gap = 6 * dpr;
+  const c = document.createElement('canvas');
+  const ctx = c.getContext('2d');
+  const font = `600 ${13 * dpr}px "Segoe UI", system-ui, sans-serif`;
+  ctx.font = font;
+  const w = Math.ceil(pad + sq + gap + ctx.measureText(text).width + pad), h = TAG_PX * dpr;
+  c.width = w;
+  c.height = h;
+  ctx.font = font;
+  ctx.fillStyle = 'rgba(24, 26, 30, .8)';
+  ctx.beginPath();
+  ctx.roundRect(0, 0, w, h, 5 * dpr);
+  ctx.fill();
+  ctx.strokeStyle = '#9aa0a8';   // one square
+  ctx.lineWidth = 1.5 * dpr;
+  ctx.strokeRect(pad, (h - sq) / 2, sq, sq);
+  ctx.fillStyle = '#e8eaed';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, pad + sq + gap, h / 2 + dpr);
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map, sizeAttenuation: false, depthTest: false }));
+  tag.renderOrder = 10;
+  tag.userData = { half, aspect: w / h };
+  return tag;
+}
+
+const tagCorner = new V3(), tagCentre = new V3();
+function placeGridTag() {
+  if (!gridTag || !grid.visible) return;
+  const { half, aspect } = gridTag.userData;
+  // With sizeAttenuation off a sprite's scale is its height in view space per
+  // unit of depth, so this keeps it TAG_PX tall whatever the window size.
+  const s = (2 * TAG_PX * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / innerHeight;
+  gridTag.scale.set(s * aspect, s, 1);
+  // The nearest corner that is on screen; the one in front is often cut off.
+  let best = null, bestD = Infinity;
+  for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    tagCorner.set(x * half, 0, z * half).add(grid.position);
+    const d = tagCorner.distanceToSquared(camera.position);
+    tagCorner.project(camera);
+    const onScreen = Math.abs(tagCorner.x) < 0.97 && Math.abs(tagCorner.y) < 0.97 && tagCorner.z < 1;
+    if (onScreen && d < bestD) { bestD = d; best = [x, z]; }
+  }
+  gridTag.visible = !!best;
+  if (!best) return;
+  gridTag.position.set(best[0] * half, 0, best[1] * half);
+  // Anchor it so it hangs outward, away from the grid's centre on screen,
+  // unless that would push it off the edge.
+  tagCorner.copy(gridTag.position).add(grid.position).project(camera);
+  tagCentre.copy(grid.position).project(camera);
+  const px = ((tagCorner.x + 1) / 2) * innerWidth, py = ((1 - tagCorner.y) / 2) * innerHeight;
+  const w = TAG_PX * aspect * 1.15, h = TAG_PX * 1.25;
+  let right = tagCorner.x > tagCentre.x, up = tagCorner.y > tagCentre.y;
+  if (right ? px + w > innerWidth : px - w < 0) right = !right;
+  if (up ? py - h < 0 : py + h > innerHeight) up = !up;
+  gridTag.center.set(right ? -0.12 : 1.12, up ? -0.2 : 1.2);
 }
 
 // Size of one grid cell in file units: exactly one metre whenever that gives a
@@ -1432,7 +1612,7 @@ if (host) {
 // The view as it is right now. The drawing buffer is only valid until the next
 // frame, so everything is read out before returning.
 function capture() {
-  renderer.render(scene, camera);
+  drawFrame();
   const url = canvas.toDataURL('image/png');   // background stays transparent
   const flat = document.createElement('canvas');
   flat.width = canvas.width;
@@ -1607,8 +1787,13 @@ canvas.addEventListener('pointerup', e => {
   if (!downAt || !model) return;
   const moved = Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y);
   downAt = null;
-  if (moved < 5) select(pick(e.clientX, e.clientY));
+  if (moved >= 5) return;
+  const axis = gizmoHit(e.clientX, e.clientY);
+  if (axis) rotate(axis, e.shiftKey);
+  else select(pick(e.clientX, e.clientY));
 });
+canvas.addEventListener('pointermove', e => hoverGizmo(downAt ? null : gizmoHit(e.clientX, e.clientY)));
+canvas.addEventListener('pointerleave', () => hoverGizmo(null));
 
 $('grid').checked = settings.grid;
 $('cube').checked = settings.cube;

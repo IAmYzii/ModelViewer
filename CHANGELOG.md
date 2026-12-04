@@ -6,6 +6,15 @@ made from, `<commit>` the short hash, with a `+` when the tree had uncommitted
 changes. Bump the version in `package.json`, `src-tauri/tauri.conf.json` and
 both `Cargo.toml` files together.
 
+## 0.5.0 – 2026-12-04
+
+### Added
+- Axis gizmo in the bottom-right corner: the world axes in red (X), green (Y)
+  and blue (Z), each with a rotation ring whose arrowhead shows the positive
+  turn. Clicking a ring turns the model 90° around that axis, Shift the other
+  way. The Rot X / Y / Z buttons wear the same colours.
+- A tag at the grid corner nearest the camera names the size of one square.
+
 ## 0.4.0 – 2026-12-03
 
 ### Added

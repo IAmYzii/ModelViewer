@@ -35,7 +35,10 @@ the discontinued 3D Viewer.
   materials and textures; the stage's `metersPerUnit` and `upAxis` are applied,
   no animation or skinning
 - Rotate 90° around X / Y / Z (`X`, `Y`, `Z`, Shift reverses) to fix badly
-  oriented exports; the fix is remembered per file name
+  oriented exports; the fix is remembered per file name. An axis gizmo in the
+  corner shows the world axes (X red, Y green, Z blue) with a ring for each
+  turn; clicking a ring turns the model too
+- A tag at the grid's corner names the size of one square (1 m, 10 cm, …)
 
 ## Install
 
