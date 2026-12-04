@@ -644,52 +644,48 @@ function buildGrid() {
   const snap = v => Math.round(v / cell) * cell;
   grid.position.set(snap(center.x), box.min.y, snap(center.z));
   grid.visible = settings.grid;
-  gridTag = makeGridTag(cells * cell / 2);
+  gridTag = makeGridTag(cells * cell / 2, cell);
   grid.add(gridTag);
   scene.add(grid);
 }
 
-// A small tag naming the size of one grid square. It hangs off the grid corner
-// nearest the camera and keeps its pixel size; placeGridTag() moves it each frame.
+// A flat label in the corner of the grid nearest the camera, naming the size of
+// one square. It lies on the grid like its lines and in their colour, along
+// the lines, turned in 90° steps so it reads from the side the camera is on;
+// placeGridTag() moves it each frame.
 let gridTag = null;
-const TAG_PX = 18;
-function makeGridTag(half) {
+function makeGridTag(half, cell) {
   const text = gridLabel();
-  const dpr = 2, pad = 8 * dpr, sq = 9 * dpr, gap = 6 * dpr;
   const c = document.createElement('canvas');
   const ctx = c.getContext('2d');
-  const font = `600 ${13 * dpr}px "Segoe UI", system-ui, sans-serif`;
+  const font = '500 48px "Segoe UI", system-ui, sans-serif';
   ctx.font = font;
-  const w = Math.ceil(pad + sq + gap + ctx.measureText(text).width + pad), h = TAG_PX * dpr;
-  c.width = w;
-  c.height = h;
+  c.width = Math.ceil(ctx.measureText(text).width) + 8;
+  c.height = 64;
   ctx.font = font;
-  ctx.fillStyle = 'rgba(24, 26, 30, .8)';
-  ctx.beginPath();
-  ctx.roundRect(0, 0, w, h, 5 * dpr);
-  ctx.fill();
-  ctx.strokeStyle = '#9aa0a8';   // one square
-  ctx.lineWidth = 1.5 * dpr;
-  ctx.strokeRect(pad, (h - sq) / 2, sq, sq);
-  ctx.fillStyle = '#e8eaed';
+  ctx.fillStyle = '#8a9099';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, pad + sq + gap, h / 2 + dpr);
+  ctx.fillText(text, 4, 34);
   const map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.SRGBColorSpace;
-  const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map, sizeAttenuation: false, depthTest: false }));
-  tag.renderOrder = 10;
-  tag.userData = { half, aspect: w / h };
+  map.anisotropy = renderer.capabilities.getMaxAnisotropy();   // seen at a slant
+  // Letters a third of a square tall; on a dense grid they take several squares
+  // rather than vanish.
+  const h = Math.max(cell * 0.35, half / 12), w = h * c.width / c.height;
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide }));
+  plane.scale.set(w, 1, h);
+  plane.position.y = half * 0.001;   // just above the lines
+  const tag = new THREE.Group();     // turned toward the camera; the plane sits in its corner square
+  tag.add(plane);
+  tag.userData = { half, cell, w, h };
   return tag;
 }
 
-const tagCorner = new V3(), tagCentre = new V3();
+const tagCorner = new V3();
 function placeGridTag() {
   if (!gridTag || !grid.visible) return;
-  const { half, aspect } = gridTag.userData;
-  // With sizeAttenuation off a sprite's scale is its height in view space per
-  // unit of depth, so this keeps it TAG_PX tall whatever the window size.
-  const s = (2 * TAG_PX * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / innerHeight;
-  gridTag.scale.set(s * aspect, s, 1);
+  const { half, cell, w, h } = gridTag.userData;
   // The nearest corner that is on screen; the one in front is often cut off.
   let best = null, bestD = Infinity;
   for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
@@ -697,21 +693,20 @@ function placeGridTag() {
     const d = tagCorner.distanceToSquared(camera.position);
     tagCorner.project(camera);
     const onScreen = Math.abs(tagCorner.x) < 0.97 && Math.abs(tagCorner.y) < 0.97 && tagCorner.z < 1;
-    if (onScreen && d < bestD) { bestD = d; best = [x, z]; }
+    if (onScreen && d < bestD) { bestD = d; best = [x * half, z * half]; }
   }
   gridTag.visible = !!best;
   if (!best) return;
-  gridTag.position.set(best[0] * half, 0, best[1] * half);
-  // Anchor it so it hangs outward, away from the grid's centre on screen,
-  // unless that would push it off the edge.
-  tagCorner.copy(gridTag.position).add(grid.position).project(camera);
-  tagCentre.copy(grid.position).project(camera);
-  const px = ((tagCorner.x + 1) / 2) * innerWidth, py = ((1 - tagCorner.y) / 2) * innerHeight;
-  const w = TAG_PX * aspect * 1.15, h = TAG_PX * 1.25;
-  let right = tagCorner.x > tagCentre.x, up = tagCorner.y > tagCentre.y;
-  if (right ? px + w > innerWidth : px - w < 0) right = !right;
-  if (up ? py - h < 0 : py + h > innerHeight) up = !up;
-  gridTag.center.set(right ? -0.12 : 1.12, up ? -0.2 : 1.2);
+  // Along the grid lines, the letters' bottom edge toward the camera's side.
+  const yaw = Math.round(Math.atan2(camera.position.x - grid.position.x, camera.position.z - grid.position.z) / (Math.PI / 2)) * (Math.PI / 2);
+  const plane = gridTag.children[0];
+  plane.rotation.y = yaw;
+  // Tuck the turned label into the corner, its extents kept inside the grid's edges.
+  const ex = (w / 2) * Math.abs(Math.cos(yaw)) + (h / 2) * Math.abs(Math.sin(yaw));
+  const ez = (w / 2) * Math.abs(Math.sin(yaw)) + (h / 2) * Math.abs(Math.cos(yaw));
+  const pad = cell * 0.12;
+  plane.position.x = best[0] - Math.sign(best[0]) * (pad + ex);
+  plane.position.z = best[1] - Math.sign(best[1]) * (pad + ez);
 }
 
 // Size of one grid cell in file units: exactly one metre whenever that gives a
